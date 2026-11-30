@@ -87,8 +87,7 @@ No Gmail use uma **senha de app**, não a senha da conta.
 ## Compartilhar e enviar
 
 Exportar tem dois botões que abrem o menu do aparelho com o PDF e o texto da viagem (o mesmo do
-e-mail): **Compartilhar por e-mail…** (Gmail, Outlook…) e **Compartilhar por WhatsApp: PDF, E-mail e
-Planilha**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o menu enquanto o
+e-mail): **Enviar por e-mail** (Gmail, Outlook…) e **Compartilhar por WhatsApp**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o menu enquanto o
 toque ainda é recente.
 
 **Planilha.** A planilha sai sempre no formato da prestação de contas (`.xlsx`), nunca em CSV. O Chrome,
@@ -98,7 +97,8 @@ um aviso para anexá-la pelo clipe. No Safari e nos navegadores do iPhone ela va
 
 **WhatsApp.** Com texto e vários arquivos, o WhatsApp do celular costuma ficar só com o texto; por isso o
 botão dele manda um arquivo só (o PDF, que traz capa com resumo, totais e índice) mais o texto, e a
-planilha segue pela regra acima.
+planilha segue pela regra acima. Como o WhatsApp do Android descarta o texto que acompanha um documento,
+o texto também é copiado para a área de transferência, para colar na conversa.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a
 conversa com o texto; arraste os arquivos para ela.

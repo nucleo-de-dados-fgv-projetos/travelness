@@ -599,16 +599,26 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
   async function compartilhar(kind, files) {
     setBusy(kind);
     const salvaPlanilha = !xlsxNoMenu;
+    /* O WhatsApp do Android descarta o texto quando recebe um documento pelo menu: o texto vai
+       também para a área de transferência, para colar na conversa. A cópia sai antes do menu,
+       enquanto a página ainda tem o foco. */
+    let copiou = false;
+    if (kind === "wa" && navigator.clipboard?.writeText) {
+      copiou = true;
+      navigator.clipboard.writeText(textoPadrao.body).catch(() => { copiou = false; });
+    }
     const avisoPlanilha = () => push(kind === "wa"
-      ? `Planilha Excel salva em Downloads (${built.xlsx.name}). No WhatsApp, toque no clipe › Documento e escolha o arquivo.`
+      ? (copiou ? "Texto da prestação de contas copiado: toque e segure na conversa e cole. " : "") +
+        (salvaPlanilha ? `Planilha Excel salva em Downloads (${built.xlsx.name}): no WhatsApp, clipe › Documento.` : "")
       : `Planilha Excel salva em Downloads (${built.xlsx.name}). No e-mail, toque no clipe e anexe o arquivo.`, "ok");
+    const avisar = () => { if (salvaPlanilha || copiou) avisoPlanilha(); };
     try {
       const menu = navigator.share({ files, title: textoPadrao.subject, text: textoPadrao.body });
       if (salvaPlanilha) downloadBlob(built.xlsx, built.xlsx.name);
       await menu;
-      if (salvaPlanilha) avisoPlanilha();
+      avisar();
     } catch (e) {
-      if (e?.name === "AbortError") { if (salvaPlanilha) avisoPlanilha(); return; }
+      if (e?.name === "AbortError") { avisar(); return; }
       push(e?.name === "NotAllowedError"
         ? "O navegador recusou os arquivos. Use “Baixar arquivos” e anexe na mão."
         : `Não consegui compartilhar: ${e?.message || e}`, "err");
@@ -652,13 +662,13 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
               <button className="btn primary block" onClick={() => compartilhar("mail", emailFiles)}
                       disabled={!podeCompartilhar || busy !== null}>
                 <Icon name="mail" size={18} />{" "}
-                {!pronto ? "Preparando arquivos…" : busy === "mail" ? "Abrindo…" : "Compartilhar por e-mail…"}
+                {!pronto ? "Preparando arquivos…" : busy === "mail" ? "Abrindo…" : "Enviar por e-mail"}
               </button>
               <button className="btn whats block" onClick={() => compartilhar("wa", waFiles)}
                       disabled={!podeCompartilhar || busy !== null}>
                 <Icon name="chat" size={22} />
                 <span>{!pronto ? "Preparando arquivos…" : busy === "wa" ? "Abrindo…"
-                  : "Compartilhar por WhatsApp: PDF, E‑mail e Planilha"}</span>
+                  : "Compartilhar por WhatsApp"}</span>
               </button>
             </>
           ) : (
@@ -669,11 +679,11 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
           )}
           {podeCompartilhar && (
             <p className="hint">
-              Os dois botões abrem o menu do aparelho com o PDF e o texto da prestação de contas (o mesmo
-              do e-mail); escolha o Gmail, o Outlook ou o WhatsApp e o contato.
+              Os dois botões abrem o menu do aparelho com o PDF e o texto da prestação de contas.
+              No WhatsApp, o texto também é copiado: cole-o na conversa.
               {xlsxNoMenu
                 ? " A planilha Excel vai junto."
-                : " Este navegador não deixa a planilha Excel passar pelo menu, então ela é salva em Downloads no mesmo toque, com toda a formatação: anexe-a pelo clipe."}
+                : " O Chrome não deixa sites mandarem planilha Excel pelo menu de compartilhar; por isso ela é salva em Downloads no mesmo toque, com toda a formatação, para anexar pelo clipe."}
             </p>
           )}
         </div>
