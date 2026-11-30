@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import { backend } from "./backend.js";
 import { LOGO, LOGO_ALT } from "./logo.js";
+import { buildCsvLayout, buildHtmlLayout } from "./xlsx.js";
 import { buildMessage, loadTemplate, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
 
 /* ------------------------------------------------------------------ util */
@@ -570,15 +571,25 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
 
   const pronto = !!(built.xlsx && built.pdf);
   /* O Chrome (Android e computador), o Edge e o Samsung Internet recusam .xlsx no menu de
-     compartilhar. Nunca trocar por CSV: perde toda a formatação da prestação de contas. Nesses
-     navegadores o menu leva o PDF e o texto, e a planilha .xlsx original é salva no aparelho no
-     mesmo toque, para anexar pelo clipe. Safari e iPhone levam o .xlsx direto pelo menu. */
+     compartilhar. Nesses navegadores a planilha vai como CSV com a mesma estrutura da aba
+     "RELATÓRIO DESPESAS" (linhas e colunas A–H, cp1252, ";" e vírgula decimal), não como lista
+     simples. A .xlsx formatada continua em "Baixar arquivos". Safari/iPhone levam a .xlsx. */
   const soSimples = compartilhaSoTiposSimples();
   const xlsxNoMenu = pronto && !soSimples && canShareFiles([built.xlsx]);
-  /* WhatsApp: um arquivo + texto é o que ele aceita sem descartar anexos; com o .xlsx liberado
-     (iPhone), vão os dois. */
-  const emailFiles = pronto ? (xlsxNoMenu ? [built.xlsx, built.pdf] : [built.pdf]) : null;
-  const waFiles = pronto ? (xlsxNoMenu ? [built.pdf, built.xlsx] : [built.pdf]) : null;
+  const csv = useMemo(() => (built.xlsx
+    ? new File([buildCsvLayout(profile, trip, receipts)], built.xlsx.name.replace(/\.xlsx$/i, ".csv"),
+        { type: "text/csv" })
+    : null), [built.xlsx, profile, trip, receipts]);
+  /* WhatsApp: no lugar do .xlsx vai a planilha formatada em HTML (cores, mesclas, valores), que o
+     Excel abre por "Abrir com → Excel". Se o aparelho recusar o .html, vai o CSV. */
+  const html = useMemo(() => (built.xlsx
+    ? new File([buildHtmlLayout(profile, trip, receipts)], built.xlsx.name.replace(/\.xlsx$/i, ".html"),
+        { type: "text/html" })
+    : null), [built.xlsx, profile, trip, receipts]);
+  const emailFiles = pronto ? [built.pdf, xlsxNoMenu ? built.xlsx : csv] : null;
+  const waFiles = !pronto ? null
+    : xlsxNoMenu ? [built.pdf, built.xlsx]
+    : canShareFiles([built.pdf, html]) ? [built.pdf, html] : [built.pdf, csv];
   const podeCompartilhar = canShare && pronto && canShareFiles(emailFiles);
   const textoPadrao = useMemo(() => buildMessage({
     template: loadTemplate(), profile, trip, receipts, products: { xlsx: true, pdf: true }, catLabels: CAT_LABEL,
@@ -593,32 +604,23 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
     } catch (e) { push(e.message, "err"); } finally { setBusy(null); }
   }
 
-  /* Abre o menu do aparelho com os arquivos e o texto da viagem. Quando o navegador não deixa o
-     .xlsx passar pelo menu, a planilha original é baixada no mesmo toque (o download não gasta o
-     toque, o menu sim: por isso o menu é chamado primeiro). */
+  /* Abre o menu do aparelho e espera a pessoa escolher o app (Outlook, Gmail, WhatsApp…).
+     E-mail: PDF + planilha como anexos e o texto da viagem no corpo.
+     WhatsApp: com texto e vários arquivos juntos ele tende a descartar os arquivos; por isso vão
+     só os arquivos, e o texto é copiado antes (enquanto a página tem o foco) para colar na conversa. */
   async function compartilhar(kind, files) {
     setBusy(kind);
-    const salvaPlanilha = !xlsxNoMenu;
-    /* O WhatsApp do Android descarta o texto quando recebe um documento pelo menu: o texto vai
-       também para a área de transferência, para colar na conversa. A cópia sai antes do menu,
-       enquanto a página ainda tem o foco. */
     let copiou = false;
     if (kind === "wa" && navigator.clipboard?.writeText) {
       copiou = true;
       navigator.clipboard.writeText(textoPadrao.body).catch(() => { copiou = false; });
     }
-    const avisoPlanilha = () => push(kind === "wa"
-      ? (copiou ? "Texto da prestação de contas copiado: toque e segure na conversa e cole. " : "") +
-        (salvaPlanilha ? `Planilha Excel salva em Downloads (${built.xlsx.name}): no WhatsApp, clipe › Documento.` : "")
-      : `Planilha Excel salva em Downloads (${built.xlsx.name}). No e-mail, toque no clipe e anexe o arquivo.`, "ok");
-    const avisar = () => { if (salvaPlanilha || copiou) avisoPlanilha(); };
+    const dados = kind === "wa" ? { files } : { files, title: textoPadrao.subject, text: textoPadrao.body };
     try {
-      const menu = navigator.share({ files, title: textoPadrao.subject, text: textoPadrao.body });
-      if (salvaPlanilha) downloadBlob(built.xlsx, built.xlsx.name);
-      await menu;
-      avisar();
+      await navigator.share(dados);
+      if (copiou) push("Texto da prestação de contas copiado: toque e segure na conversa e cole.", "ok");
     } catch (e) {
-      if (e?.name === "AbortError") { avisar(); return; }
+      if (e?.name === "AbortError") return;
       push(e?.name === "NotAllowedError"
         ? "O navegador recusou os arquivos. Use “Baixar arquivos” e anexe na mão."
         : `Não consegui compartilhar: ${e?.message || e}`, "err");
@@ -679,11 +681,11 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
           )}
           {podeCompartilhar && (
             <p className="hint">
-              Os dois botões abrem o menu do aparelho com o PDF e o texto da prestação de contas.
-              No WhatsApp, o texto também é copiado: cole-o na conversa.
+              Escolha o app no menu do aparelho. No e-mail vão o PDF e a planilha, com o texto da
+              prestação de contas no corpo; no WhatsApp, o texto é copiado para você colar na conversa.
               {xlsxNoMenu
-                ? " A planilha Excel vai junto."
-                : " O Chrome não deixa sites mandarem planilha Excel pelo menu de compartilhar; por isso ela é salva em Downloads no mesmo toque, com toda a formatação, para anexar pelo clipe."}
+                ? ""
+                : " Neste navegador a planilha vai em CSV no e-mail (abre direto no Excel, sem cores) e formatada em HTML no WhatsApp (abra com o Excel); o .xlsx fica em “Baixar arquivos”."}
             </p>
           )}
         </div>

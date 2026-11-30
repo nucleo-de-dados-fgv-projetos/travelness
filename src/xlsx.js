@@ -108,7 +108,7 @@ class Sheet {
   money(ref, v, s = S.money) { return this.put(ref, { t: "n", v: Math.round((Number(v) || 0) * 100) / 100, s }); }
   date(ref, iso, s = S.date) {
     const d = dateSerial(iso);
-    return d == null ? this.str(ref, "", s) : this.put(ref, { t: "n", v: d, s });
+    return d == null ? this.str(ref, "", s) : this.put(ref, { t: "n", v: d, s, d: iso });
   }
   formula(ref, f, cached, s = S.money) { return this.put(ref, { t: "n", f, v: cached, s }); }
   blank(ref, s = S.cell) { return this.put(ref, { t: "s", v: "", s }); }
@@ -410,6 +410,157 @@ function buildData(receipts) {
   ws.str(`J${last + 2}`, "Total", S.totLabel);
   ws.formula(`K${last + 2}`, `SUM(K2:K${Math.max(last, 2)})`, tot, S.dMoney);
   return ws;
+}
+
+/* ------------------------------------------------------------------ CSV */
+/* Windows-1252: igual ao Latin-1, menos 0x80–0x9F, que guardam aspas curvas, travessões, € etc. */
+const CP1252_EXTRA = {
+  0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87,
+  0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a, 0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e, 0x2018: 0x91,
+  0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02dc: 0x98,
+  0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c, 0x017e: 0x9e, 0x0178: 0x9f,
+};
+export function encodeCp1252(texto) {
+  const out = [];
+  for (const ch of String(texto).normalize("NFC")) {
+    const c = ch.codePointAt(0);
+    if (c < 0x80 || (c >= 0xa0 && c <= 0xff)) out.push(c);
+    else if (CP1252_EXTRA[c]) out.push(CP1252_EXTRA[c]);
+    else out.push(0x3f);                                   // "?" para o que o cp1252 não tem
+  }
+  return new Uint8Array(out);
+}
+
+/**
+ * A aba "RELATÓRIO DESPESAS" em CSV, célula por célula (colunas A–H), para viajar onde o .xlsx
+ * não passa (o menu de compartilhar do Chrome recusa .xlsx). Sem cores nem mesclas, mas com as
+ * mesmas linhas e colunas da planilha: cabeçalho, seções A/B/C, dados bancários e fechamento.
+ * cp1252 com ";" e vírgula decimal: o Excel em português abre direto, com os acentos certos.
+ */
+export function buildCsvLayout(profile, trip, receipts) {
+  const ws = buildMain(profile, trip, receipts);
+  let maxR = 0, maxC = 0;
+  for (const ref of ws.cells.keys()) {
+    const [r, c] = refToRC(ref);
+    if (r > maxR) maxR = r;
+    if (c > maxC) maxC = c;
+  }
+  const valor = (cell) => {
+    if (!cell || cell.v === "" || cell.v == null) return "";
+    if (cell.d) { const [y, m, d] = cell.d.split("-"); return `${d}/${m}/${y}`; }
+    if (cell.t === "n") {
+      const n = Number(cell.v) || 0;
+      return Number.isInteger(n) && (cell.s === S.cell || cell.s === S.base) ? String(n) : n.toFixed(2).replace(".", ",");
+    }
+    return String(cell.v).replace(/\s*\r?\n\s*/g, " ");
+  };
+  const celula = (t) => (/[";\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t);
+  const linhas = [];
+  for (let r = 1; r <= maxR; r++) {
+    const l = [];
+    for (let c = 1; c <= maxC; c++) l.push(celula(valor(ws.cells.get(colName(c) + r))));
+    linhas.push(l.join(";"));
+  }
+  return encodeCp1252(linhas.join("\r\n") + "\r\n");
+}
+
+/* ------------------------------------------------------------------ HTML */
+/* A mesma aba "RELATÓRIO DESPESAS" como página HTML que o Excel abre como planilha (cores,
+   negrito, mesclas, larguras e valores numéricos). É o formato de planilha formatada que o menu
+   de compartilhar do Chrome aceita (ele recusa .xlsx/.xls/.ods). x:num e mso-number-format são
+   lidos pelo Excel; sdval/sdnum, pelo LibreOffice. Estilos espelham o cellXfs de STYLES_XML. */
+const NAVY = "#1F3A5F", SEC = "#DCE6F2", LBL = "#F2F5F9", LINHA = ".5pt solid #9AA4B2";
+const HTML_ST = {
+  [S.titulo]: { bg: NAVY, b: 1, sz: 14, cor: "#FFFFFF", al: "center", va: "middle" },
+  [S.secao]: { bg: SEC, b: 1, bd: 1 },
+  [S.cabec]: { bg: NAVY, b: 1, cor: "#FFFFFF", bd: 1, al: "center", va: "middle", wrap: 1 },
+  [S.cell]: { bd: 1 },
+  [S.wrap]: { bd: 1, va: "top", wrap: 1 },
+  [S.money]: { bd: 1, fmt: "money" },
+  [S.date]: { bd: 1, al: "center", va: "top", fmt: "date" },
+  [S.totLabel]: { b: 1, al: "right" },
+  [S.totMoney]: { b: 1, fmt: "money" },
+  [S.nota]: { i: 1, sz: 9, cor: "#555555", va: "top", wrap: 1 },
+  [S.fechKey]: { bg: NAVY, b: 1, cor: "#FFFFFF", bd: 1, al: "center", va: "middle", wrap: 1 },
+  [S.fechVal]: { b: 1, sz: 12, bd: 1, al: "center", va: "middle", fmt: "money" },
+  [S.label]: { bg: LBL, b: 1, bd: 1 },
+};
+const brlNum = (n) => (Number(n) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function buildHtmlLayout(profile, trip, receipts) {
+  const ws = buildMain(profile, trip, receipts);
+  let maxR = 0, maxC = 0;
+  for (const ref of ws.cells.keys()) {
+    const [r, c] = refToRC(ref);
+    maxR = Math.max(maxR, r); maxC = Math.max(maxC, c);
+  }
+  const span = new Map(), coberta = new Set();
+  for (const m of ws.merges) {
+    const [a, b] = m.split(":");
+    const [r1, c1] = refToRC(a), [r2, c2] = refToRC(b);
+    span.set(a, [r2 - r1 + 1, c2 - c1 + 1]);
+    for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== r1 || c !== c1) coberta.add(colName(c) + r);
+  }
+  const linhas = [];
+  for (let r = 1; r <= maxR; r++) {
+    const tds = [];
+    for (let c = 1; c <= maxC; c++) {
+      const ref = colName(c) + r;
+      if (coberta.has(ref)) continue;
+      const cell = ws.cells.get(ref) || { v: "", s: 0 };
+      const st = HTML_ST[cell.s] || {};
+      const css = ["font-family:Calibri,Arial,sans-serif", `font-size:${st.sz || 11}pt`];
+      if (st.b) css.push("font-weight:700");
+      if (st.i) css.push("font-style:italic");
+      if (st.cor) css.push(`color:${st.cor}`);
+      if (st.bg) css.push(`background:${st.bg}`);
+      if (st.bd) css.push(`border:${LINHA}`);
+      css.push(`vertical-align:${st.va || "bottom"}`, st.wrap ? "white-space:normal" : "white-space:nowrap");
+      let attrs = st.bg ? ` bgcolor="${st.bg}"` : "";
+      const [rs, cs] = span.get(ref) || [1, 1];
+      if (rs > 1) attrs += ` rowspan="${rs}"`;
+      if (cs > 1) attrs += ` colspan="${cs}"`;
+      let txt = "";
+      const vazio = cell.v === "" || cell.v == null;
+      if (!vazio && cell.d) {
+        const [y, m, d] = cell.d.split("-");
+        txt = `${d}/${m}/${y}`;
+        attrs += ` x:num="${cell.v}" sdval="${cell.v}" sdnum="1046;1046;DD/MM/AAAA"`;
+        css.push("mso-number-format:'dd\\/mm\\/yyyy'");
+      } else if (!vazio && cell.t === "n") {
+        const n = Number(cell.v) || 0;
+        attrs += ` x:num="${n}" sdval="${n}"`;
+        if (st.fmt === "money") {
+          txt = `R$ ${brlNum(n)}`;
+          attrs += ` sdnum="1033;0;[$R$-416] #,##0.00"`;
+          css.push("mso-number-format:'\\0022R$\\0022\\ \\#\\,\\#\\#0\\.00'");
+        } else if (Number.isInteger(n)) {
+          txt = String(n);
+        } else {
+          txt = brlNum(n);
+          attrs += ` sdnum="1033;0;#,##0.00"`;
+          css.push("mso-number-format:'\\#\\,\\#\\#0\\.00'");
+        }
+        if (!st.al) css.push("text-align:right");
+      } else if (!vazio) {
+        txt = String(cell.v);
+      }
+      if (st.al) css.push(`text-align:${st.al}`);
+      let inner = esc(txt).replace(/\r?\n/g, "<br>");
+      if (inner && st.cor) inner = `<font color="${st.cor}">${inner}</font>`;
+      if (inner && st.b) inner = `<b>${inner}</b>`;
+      if (inner && st.i) inner = `<i>${inner}</i>`;
+      tds.push(`<td${attrs} style="${css.join(";")}">${inner}</td>`);
+    }
+    linhas.push(`<tr style="height:${ws.heights.get(r) || 15}pt">${tds.join("")}</tr>`);
+  }
+  const cols = ws.cols.map((w) => `<col style="width:${Math.round(w * 7 + 5)}px">`).join("");
+  const nome = esc(ws.name);
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"><meta name="ProgId" content="Excel.Sheet"><title>${nome}</title>
+<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${nome}</x:Name><x:WorksheetOptions><x:Print><x:FitWidth>1</x:FitWidth></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+<style>table{border-collapse:collapse;table-layout:fixed} td{padding:1px 3px;overflow:hidden}</style></head>
+<body><table>${cols}${linhas.join("")}</table></body></html>`;
 }
 
 /* ------------------------------------------------------------------ pacote */

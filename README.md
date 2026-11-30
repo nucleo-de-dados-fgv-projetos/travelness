@@ -90,15 +90,19 @@ Exportar tem dois botões que abrem o menu do aparelho com o PDF e o texto da vi
 e-mail): **Enviar por e-mail** (Gmail, Outlook…) e **Compartilhar por WhatsApp**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o menu enquanto o
 toque ainda é recente.
 
-**Planilha.** A planilha sai sempre no formato da prestação de contas (`.xlsx`), nunca em CSV. O Chrome,
-o Edge e o Samsung Internet recusam `.xlsx` no menu de compartilhar ("Permission denied"); nesses
-navegadores o menu leva o PDF e o texto, e a planilha `.xlsx` é salva em Downloads no mesmo toque, com
-um aviso para anexá-la pelo clipe. No Safari e nos navegadores do iPhone ela vai direto pelo menu.
+**Planilha.** O Chrome, o Edge e o Samsung Internet recusam qualquer arquivo de planilha (.xlsx, .xls,
+.ods) no menu de compartilhar ("Permission denied"); só deixam passar PDF, imagem, áudio, vídeo e texto
+(CSV, TXT, HTML). Por isso, nesses navegadores:
 
-**WhatsApp.** Com texto e vários arquivos, o WhatsApp do celular costuma ficar só com o texto; por isso o
-botão dele manda um arquivo só (o PDF, que traz capa com resumo, totais e índice) mais o texto, e a
-planilha segue pela regra acima. Como o WhatsApp do Android descarta o texto que acompanha um documento,
-o texto também é copiado para a área de transferência, para colar na conversa.
+- **Enviar por e-mail** leva o PDF e a planilha em **CSV com a mesma estrutura da aba "RELATÓRIO
+  DESPESAS"** (linhas e colunas A–H, cp1252, `;` e vírgula decimal: abre direto no Excel, sem cores),
+  com o texto da prestação de contas no corpo do e-mail.
+- **Compartilhar por WhatsApp** leva o PDF e a planilha **formatada em HTML** (cores, negrito, mesclas e
+  valores numéricos; abra com Excel → Arquivo → Abrir ou "Abrir com → Excel"). Com vários arquivos o
+  WhatsApp descarta o texto, então o texto é copiado para a área de transferência para colar na conversa.
+- Nada é baixado automaticamente; a `.xlsx` formatada fica em *Baixar arquivos*.
+
+No Safari e nos navegadores do iPhone a `.xlsx` vai direto pelo menu nos dois botões.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a
 conversa com o texto; arraste os arquivos para ela.
