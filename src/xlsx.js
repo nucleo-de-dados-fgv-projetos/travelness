@@ -39,10 +39,11 @@ const S = {
 
 const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3">
+<numFmts count="4">
  <numFmt numFmtId="164" formatCode="&quot;R$&quot;\\ #,##0.00"/>
  <numFmt numFmtId="165" formatCode="DD/MM/YYYY"/>
  <numFmt numFmtId="166" formatCode="0%"/>
+ <numFmt numFmtId="167" formatCode="#,##0.00"/>
 </numFmts>
 <fonts count="7">
  <font><sz val="11"/><name val="Calibri"/></font>
@@ -90,6 +91,61 @@ const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
+
+/* ----------------------------------------------- estilos do formulário FGV */
+/* A aba "RELATÓRIO DESPESAS" segue o modelo oficial da FGV (tabela_Reembolso.xlsx): faixas cinza,
+   campos verde-claros, Calibri 10, bordas finas e moldura média. Cada combinação de fonte,
+   preenchimento, bordas e alinhamento vira um <xf> criado sob demanda, depois dos 18 fixos acima
+   (que a aba de dados continua usando). XF_SPEC guarda a receita de cada um para o HTML e o CSV. */
+export const FGV = { cinza: "FFA6A6A6", verde: "FFD7E4BD", branco: "FFFFFFFF" };
+const BASE = { fonts: 7, fills: 5, borders: 2, xfs: 18 };
+const EXTRA = { fonts: [], fills: [], borders: [], xfs: [] };
+const IDX = { fonts: new Map(), fills: new Map(), borders: new Map(), xfs: new Map() };
+const XF_SPEC = [];
+const NUMFMT = { money: 164, date: 165, dec2: 167 };
+
+function idxDe(tipo, chave, xml) {
+  if (!IDX[tipo].has(chave)) { IDX[tipo].set(chave, BASE[tipo] + EXTRA[tipo].length); EXTRA[tipo].push(xml); }
+  return IDX[tipo].get(chave);
+}
+const lado = (nome, est) => (est ? `<${nome} style="${est}"><color rgb="FF000000"/></${nome}>` : `<${nome}/>`);
+
+/** spec: { sz, b, i, fill, l, r, t, bt (bordas: "", "thin", "medium"), h, v, wrap, fmt } */
+function xf(spec) {
+  const o = { sz: 10, b: 0, i: 0, fill: "", l: "", r: "", t: "", bt: "", h: "", v: "", wrap: 0, fmt: "", ...spec };
+  const chave = JSON.stringify(o);
+  if (IDX.xfs.has(chave)) return IDX.xfs.get(chave);
+  const font = idxDe("fonts", `${o.sz}|${o.b}|${o.i}`,
+    `<font>${o.b ? "<b/>" : ""}${o.i ? "<i/>" : ""}<sz val="${o.sz}"/><color rgb="FF000000"/><name val="Calibri"/><family val="2"/></font>`);
+  const fill = o.fill ? idxDe("fills", o.fill,
+    `<fill><patternFill patternType="solid"><fgColor rgb="${o.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+  const border = idxDe("borders", `${o.l}|${o.r}|${o.t}|${o.bt}`,
+    `<border>${lado("left", o.l)}${lado("right", o.r)}${lado("top", o.t)}${lado("bottom", o.bt)}<diagonal/></border>`);
+  const num = NUMFMT[o.fmt] || 0;
+  const al = o.h || o.v || o.wrap
+    ? `<alignment${o.h ? ` horizontal="${o.h}"` : ""}${o.v ? ` vertical="${o.v}"` : ""}${o.wrap ? ' wrapText="1"' : ""}/>` : "";
+  const id = idxDe("xfs", chave,
+    `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${al ? ' applyAlignment="1">' + al + "</xf>" : "/>"}`);
+  XF_SPEC[id] = o;
+  return id;
+}
+
+function stylesXml() {
+  let x = STYLES_XML;
+  for (const [tag, tipo] of [["fonts", "fonts"], ["fills", "fills"], ["borders", "borders"], ["cellXfs", "xfs"]]) {
+    x = x.replace(new RegExp(`<${tag} count="(\\d+)">([\\s\\S]*?)</${tag}>`), (m, n, corpo) =>
+      `<${tag} count="${Number(n) + EXTRA[tipo].length}">${corpo}${EXTRA[tipo].join("")}</${tag}>`);
+  }
+  return x;
+}
+
+/* Logo da Fundação Getulio Vargas, do modelo oficial (242×42 px). */
+const LOGO_FGV_PNG = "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";
+const b64bytes = (b64) => {
+  const bin = atob(b64), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+};
 
 /* ------------------------------------------------------------------ builder */
 class Sheet {
@@ -187,9 +243,10 @@ class Sheet {
       ? `<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="portrait" fitToWidth="1" fitToHeight="0"/>`
       : `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>`;
     const props = this.fit ? `<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>` : "";
+    const drawing = this.logo ? `<drawing r:id="rId1"/>` : "";
 
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${props}<sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData>${merges}${page}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${props}<sheetViews><sheetView workbookViewId="0"${this.semGrade ? ' showGridLines="0"' : ""}>${pane}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData>${merges}${page}${drawing}</worksheet>`;
   }
 }
 
@@ -215,169 +272,215 @@ export function baseFilename(trip, receipts, ext) {
   return `reembolso_${slug}${p ? ` - ${p}` : ""}.${ext}`;
 }
 
+/** Linhas que um texto ocupa numa largura (em caracteres de coluna), para a altura da linha:
+    o Excel não ajusta sozinho a altura de células mescladas. */
+const linhasPara = (texto, larg) => Math.max(1, String(texto || "").split("\n")
+  .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (larg * 1.3))), 0));
+
 function buildMain(profile, trip, receipts) {
   const ws = new Sheet("RELATÓRIO DESPESAS");
-  ws.cols = [12, 16, 14, 14, 16, 12, 12, 15];
+  ws.cols = [24.4, 18.4, 11.7, 15.9, 13, 18.8, 14, 21.6, 13.9];   // A–I do modelo (E um pouco mais larga, F mais estreita: o valor a pagar cabe em E)
   ws.fit = true;
+  ws.semGrade = true;
+  ws.logo = { col: 6, colOff: 381000, row: 0, rowOff: 76201, cx: 1597409, cy: 247650 };
 
-  ws.mergeCell("A1:H1", { t: "s", v: "Prestação de Contas de Viagens", s: S.titulo });
-  ws.heights.set(1, 26);
-  ws.mergeStr("A2:H2", "Passageiro/Hóspede", S.secao);
-  ws.mergeStr("A3:E3", `Nome: ${profile.nome || ""}`, S.cell);
-  ws.mergeStr("F3:G3", "Data da Solicitação", S.label);
-  ws.date("H3", new Date().toLocaleDateString("sv-SE"), S.date);
-  ws.mergeStr("A4:C4", `CPF: ${profile.cpf || ""}`, S.cell);
-  ws.mergeStr("D4:E4", `Centro de Custo: ${trip.centro_custo || ""}`, S.cell);
-  ws.mergeStr("F4:H4", `Unidade/Projeto: ${trip.projeto || ""}`, S.cell);
-
-  const p = periodo(trip, receipts).replace(/_/g, "/");
-  let motivo = trip.motivo || "";
-  if (p && !motivo.includes(p)) motivo += ` De ${p}.`;
-  ws.mergeStr("A5:H5", motivo, S.wrap);
-  ws.heights.set(5, Math.max(30, 15 * (Math.floor(motivo.length / 95) + 1)));
-
+  /* Escreve uma célula ou faixa mesclada. Bordas finas por padrão; a coluna A tem a moldura
+     média à esquerda e a I, à direita, como no modelo. */
+  const put = (range, val, o = {}) => {
+    const [a, b = a] = range.split(":");
+    const [r1, c1] = refToRC(a), [r2, c2] = refToRC(b);
+    if (a !== b) ws.merges.push(`${a}:${b}`);
+    for (let r = r1; r <= r2; r++) {
+      for (let c = c1; c <= c2; c++) {
+        const s = xf({ t: "thin", bt: "thin", ...o, l: c === 1 ? "medium" : (o.l ?? "thin"), r: c === 9 ? "medium" : (o.r ?? "thin") });
+        const ref = colName(c) + r;
+        if (ref !== a || val == null || val === "") { ws.put(ref, { t: "s", v: "", s }); continue; }
+        if (typeof val === "number") ws.put(ref, { t: "n", v: Math.round(val * 100) / 100, s });
+        else if (typeof val === "object" && "date" in val) {
+          const d = dateSerial(val.date);
+          ws.put(ref, d == null ? { t: "s", v: "", s } : { t: "n", v: d, s, d: val.date });
+        } else if (typeof val === "object" && "f" in val) ws.put(ref, { t: "n", f: val.f, v: Math.round((val.v || 0) * 100) / 100, s });
+        else ws.put(ref, { t: "s", v: String(val), s });
+      }
+    }
+  };
+  const verde = { fill: FGV.verde }, cinza = { fill: FGV.cinza }, centro = { h: "center" };
+  const barra = (r, texto, o = {}) => put(`A${r}:I${r}`, texto, { ...cinza, b: 1, h: "center", ...o });
+  const preencher = (lista, min) => [...lista, ...Array(Math.max(0, min - lista.length)).fill(null)];
   const byCat = {};
   for (const k of Object.keys(CAT_LABEL)) byCat[k] = receipts.filter((r) => r.categoria === k);
-  let row = 7;
-  const totalRefs = {};
+  const soma = (l) => Math.round(l.reduce((s, r) => s + (Number(r.valor) || 0), 0) * 100) / 100;
 
-  const sectionTotal = (letter, first, last) => {
-    const vals = [];
-    for (let r = first; r <= last; r++) {
-      const c = ws.cells.get(`H${r}`);
-      if (c && c.t === "n") vals.push(c.v);
-    }
-    const sum = Math.round(vals.reduce((a, b) => a + b, 0) * 100) / 100;
-    ws.str(`G${row}`, `Total (${letter})`, S.totLabel);
-    ws.formula(`H${row}`, `SUM(H${first}:H${last})`, sum, S.totMoney);
-    totalRefs[letter] = `H${row}`;
-    return sum;
-  };
+  /* ---- cabeçalho */
+  put("A1:E1", "Prestação de Contas de Viagens", { sz: 14, b: 1, t: "medium", bt: "", r: "", v: "center" });
+  put("F1:I1", null, { t: "medium", bt: "", l: "" });
+  ws.heights.set(1, 27.75);
+  barra(2, "Passageiro/Hóspede", { t: "medium", bt: "medium" });
+  put("A3:G3", "Nome:", { bt: "" });
+  put("H3:I3", "Data da Solicitação", { bt: "" });
+  put("A4:G4", profile.nome || "", { ...verde, t: "" });
+  put("H4:I4", { date: new Date().toLocaleDateString("sv-SE") }, { ...verde, t: "", h: "center", fmt: "date" });
+  put("A5:C5", "CPF:", { bt: "", v: "center" });
+  put("D5:F5", "Centro de Custo", { bt: "" });
+  put("G5", "Unidade", { bt: "", v: "top" });
+  put("H5:I6", "FGV Projetos São Paulo", { ...verde, h: "center", v: "center" });
+  put("A6:C6", profile.cpf || "", { ...verde, t: "" });
+  put("D6:F6", trip.centro_custo || trip.projeto || "", { ...verde, t: "", wrap: 1 });
+  put("G6", "Projetos", { t: "" });
+  const p = periodo(trip, receipts).replace(/_/g, "/");
+  let motivo = trip.motivo || "";
+  if (p && !motivo.includes(p)) motivo += `${motivo ? " " : ""}De ${p}.`;
+  put("A7:I7", "Motivo da Viagem:", { bt: "" });
+  put("A8:I8", motivo, { t: "", wrap: 1, v: "top" });
+  ws.heights.set(8, Math.max(27.75, 13 * linhasPara(motivo, 151)));
 
-  /* ---- (A) transporte */
-  ws.mergeStr(`A${row}:H${row}`, "Táxi / Transporte por aplicativo (A)", S.secao);
-  row++;
-  ws.mergeStr(`A${row}:A${row}`, "Data", S.cabec);
-  ws.mergeStr(`B${row}:D${row}`, "Origem", S.cabec);
-  ws.mergeStr(`E${row}:G${row}`, "Destino", S.cabec);
-  ws.mergeStr(`H${row}:H${row}`, "Valor", S.cabec);
-  row++;
-  let first = row;
-  for (const r of byCat.transporte.length ? byCat.transporte : [null]) {
-    if (r) {
-      ws.date(`A${row}`, r.data);
-      ws.mergeStr(`B${row}:D${row}`, r.origem || r.descricao || r.estabelecimento, S.wrap);
-      ws.mergeStr(`E${row}:G${row}`, r.destino, S.wrap);
-      ws.money(`H${row}`, r.valor);
-    } else {
-      ws.blank(`A${row}`);
-      ws.mergeStr(`B${row}:D${row}`, "", S.wrap);
-      ws.mergeStr(`E${row}:G${row}`, "", S.wrap);
-      ws.blank(`H${row}`);
-    }
-    row++;
+  /* ---- (A) táxi / aplicativo */
+  let r = 9;
+  barra(r++, "Táxi (A)");
+  put(`A${r}`, "Data", centro); put(`B${r}:D${r}`, "Origem", centro);
+  put(`E${r}:H${r}`, "Destino", centro); put(`I${r}`, "Valor", centro);
+  r++;
+  let ini = r;
+  for (const x of preencher(byCat.transporte, 5)) {
+    const orig = x ? (x.origem || x.descricao || x.estabelecimento || "") : null;
+    const dest = x ? (x.destino || "") : null;
+    put(`A${r}`, x ? { date: x.data } : null, { ...verde, h: "center", fmt: "date", v: "top" });
+    put(`B${r}:D${r}`, orig, { ...verde, wrap: 1, v: "top" });
+    put(`E${r}:H${r}`, dest, { ...verde, wrap: 1, v: "top" });
+    put(`I${r}`, x ? x.valor : null, { fmt: "money", v: "top" });
+    const n = Math.max(linhasPara(orig, 46), linhasPara(dest, 67));
+    if (n > 1) ws.heights.set(r, 13 * n);
+    r++;
   }
-  ws.box(first - 1, row - 1);
-  sectionTotal("A", first, row - 1);
-  row += 2;
+  const totA = soma(byCat.transporte);
+  put(`A${r}:D${r}`, null, { ...cinza, bt: "medium" });
+  put(`E${r}:H${r}`, "TOTAL", { ...cinza, b: 1, h: "right", bt: "medium" });
+  put(`I${r}`, { f: `SUM(I${ini}:I${r - 1})`, v: totA }, { b: 1, fmt: "money", bt: "medium" });
+  const refA = `I${r}`;
+  r++;
 
-  /* ---- (B) combustível */
-  ws.mergeStr(`A${row}:H${row}`, "Combustível (B)", S.secao);
-  row++;
-  ["Data", "Posto", "Origem", "Destino", "Distância (km)", "Litros", "Valor do litro", "Valor do Reembolso"]
-    .forEach((t, i) => ws.str(colName(i + 1) + row, t, S.cabec));
-  ws.heights.set(row, 32);
-  row++;
-  first = row;
-  for (const r of byCat.combustivel.length ? byCat.combustivel : [null]) {
-    if (r) {
-      ws.date(`A${row}`, r.data);
-      ws.str(`B${row}`, r.estabelecimento || r.descricao, S.wrap);
-      ws.str(`C${row}`, r.origem);
-      ws.str(`D${row}`, r.destino);
-      if (r.km != null) ws.num(`E${row}`, r.km); else ws.blank(`E${row}`);
-      if (r.litros != null) ws.num(`F${row}`, r.litros); else ws.blank(`F${row}`);
-      if (r.litros) ws.formula(`G${row}`, `IFERROR(H${row}/F${row},"")`,
-        Math.round((r.valor / r.litros) * 100) / 100, S.money);
-      else ws.blank(`G${row}`);
-      ws.money(`H${row}`, r.valor);
-    }
-    row++;
+  /* ---- (B) combustível: consumo = litros do cupom (ou km ÷ 7); valor do litro = valor ÷ consumo */
+  barra(r++, "Combustível (B)");
+  const h1 = r, h2 = r + 1;
+  put(`A${h1}:A${h2}`, "Data", { h: "center", v: "center" });
+  put(`B${h1}:C${h1}`, "Trecho Percorrido", centro);
+  put(`B${h2}`, "Origem", centro); put(`C${h2}`, "Destino", centro);
+  put(`D${h1}:D${h2}`, "Distância\n(km)", { h: "center", v: "center", wrap: 1 });
+  put(`E${h1}:G${h2}`, "Consumo (7km)", { h: "center", v: "center" });
+  put(`H${h1}:H${h2}`, "Valor da\ngasolina comum", { h: "center", v: "center", wrap: 1 });
+  put(`I${h1}:I${h2}`, "Valor do\nReembolso", { h: "center", v: "center", wrap: 1 });
+  ws.heights.set(h1, 15.75); ws.heights.set(h2, 15.75);
+  r += 2;
+  ini = r;
+  for (const x of preencher(byCat.combustivel, 4)) {
+    let consumo = null;
+    if (x && x.litros) consumo = Number(x.litros);
+    else if (x && x.km) consumo = { f: `D${r}/7`, v: Number(x.km) / 7 };
+    const litros = consumo == null ? 0 : (typeof consumo === "number" ? consumo : consumo.v);
+    put(`A${r}`, x ? { date: x.data } : null, { ...verde, h: "center", fmt: "date" });
+    put(`B${r}`, x ? (x.origem || "") : null, { ...verde, wrap: 1 });
+    put(`C${r}`, x ? (x.destino || "") : null, { ...verde, wrap: 1 });
+    put(`D${r}`, x && x.km != null ? Number(x.km) : null, { ...verde, h: "center", fmt: "dec2" });
+    put(`E${r}:G${r}`, consumo, { h: "center", fmt: "dec2" });
+    put(`H${r}`, litros ? x.valor / litros : null, { ...verde, h: "center", fmt: "money" });
+    put(`I${r}`, x ? x.valor : null, { fmt: "money" });
+    r++;
   }
-  ws.box(first - 1, row - 1);
-  sectionTotal("B", first, row - 1);
-  row += 2;
+  const totB = soma(byCat.combustivel);
+  put(`A${r}:G${r}`, null, { ...cinza, bt: "medium" });
+  put(`H${r}`, "TOTAL", { ...cinza, b: 1, h: "right", bt: "medium" });
+  put(`I${r}`, { f: `SUM(I${ini}:I${r - 1})`, v: totB }, { b: 1, fmt: "money", bt: "medium" });
+  const refB = `I${r}`;
+  r++;
 
-  /* ---- (C) refeição e outros */
-  ws.mergeStr(`A${row}:H${row}`, "Extra Refeição/Hotel/Estacionamento/Outros (C)", S.secao);
-  row++;
-  ws.mergeStr(`A${row}:A${row}`, "Data", S.cabec);
-  ws.mergeStr(`B${row}:G${row}`, "Descrição", S.cabec);
-  ws.mergeStr(`H${row}:H${row}`, "Valor", S.cabec);
-  row++;
-  first = row;
+  /* ---- (C) refeição, hotel, estacionamento e outros */
+  barra(r++, "Extra Refeição/Hotel/Estacionamento/Outros (C)");
+  put(`A${r}`, "Data", centro); put(`B${r}:G${r}`, "Descrição", centro); put(`H${r}:I${r}`, "Valor", centro);
+  r++;
+  ini = r;
   const extras = [...byCat.alimentacao, ...byCat.estacionamento, ...byCat.outros]
     .sort((a, b) => (a.data || "9").localeCompare(b.data || "9") || a.id - b.id);
-  for (const r of extras.length ? extras : [null]) {
-    if (r) {
-      ws.date(`A${row}`, r.data);
-      let desc = r.descricao || r.estabelecimento;
-      if (r.estabelecimento && !desc.includes(r.estabelecimento)) desc = `${desc} – ${r.estabelecimento}`;
-      ws.mergeStr(`B${row}:G${row}`, desc, S.wrap);
-      ws.money(`H${row}`, r.valor);
-    } else {
-      ws.blank(`A${row}`);
-      ws.mergeStr(`B${row}:G${row}`, "", S.wrap);
-      ws.blank(`H${row}`);
+  for (const x of preencher(extras, 13)) {
+    let desc = null;
+    if (x) {
+      desc = x.descricao || x.estabelecimento || "";
+      if (x.estabelecimento && !desc.includes(x.estabelecimento)) desc = `${desc} – ${x.estabelecimento}`;
     }
-    row++;
+    put(`A${r}`, x ? { date: x.data } : null, { ...verde, h: "center", fmt: "date", v: "top" });
+    put(`B${r}:G${r}`, desc, { ...verde, wrap: 1, v: "top" });
+    put(`H${r}:I${r}`, x ? x.valor : null, { fmt: "money", h: "center", v: "top" });
+    if (linhasPara(desc, 92) > 1) ws.heights.set(r, 13 * linhasPara(desc, 92));
+    r++;
   }
-  ws.box(first - 1, row - 1);
-  const totC = sectionTotal("C", first, row - 1);
-  row += 2;
+  const totC = soma(extras);
+  put(`A${r}`, null, { ...cinza, t: "medium", bt: "medium" });
+  put(`B${r}:G${r}`, "TOTAL", { ...cinza, b: 1, h: "right", t: "medium", bt: "medium" });
+  put(`H${r}:I${r}`, { f: `SUM(H${ini}:H${r - 1})`, v: totC }, { b: 1, fmt: "money", h: "center", t: "medium", bt: "medium" });
+  const refC = `H${r}`;
+  r++;
+  barra(r++, null, { t: "medium", bt: "medium" });
 
   /* ---- dados bancários */
-  ws.mergeStr(`A${row}:H${row}`,
-    `Dados Bancários:   Banco: ${profile.banco || ""}    Agência: ${profile.agencia || ""}` +
-    `    C/c: ${profile.conta || ""}`, S.label);
-  row += 2;
+  put(`A${r}`, "Dados Bancários:", { b: 1, fill: FGV.branco, v: "center" });
+  put(`B${r}:C${r}`, `Banco: ${profile.banco || ""}`, { b: 1, v: "center" });
+  put(`D${r}:E${r}`, `Agência: ${profile.agencia || ""}`, { b: 1, v: "center" });
+  put(`F${r}:G${r}`, `C/c: ${profile.conta || ""}`, { b: 1, v: "center" });
+  put(`H${r}:I${r}`, null, verde);
+  ws.heights.set(r, 15);
+  r++;
+  put(`A${r}:I${r + 2}`, null, { ...verde, t: "", bt: "" });
+  r += 3;
 
   /* ---- fechamento */
-  ws.mergeStr(`A${row}:H${row}`, "Fechamento", S.secao);
-  row++;
-  [["A", "B", "Valor Geral de Despesas (A+B+C)"], ["C", "D", "Total/Diária/Adiantamento recebido"],
-   ["E", "F", "Valor a Pagar"], ["G", "H", "Valor a Restituir"]]
-    .forEach(([a, b, t]) => ws.mergeStr(`${a}${row}:${b}${row}`, t, S.fechKey));
-  ws.heights.set(row, 30);
-  row++;
-  const totA = receipts.filter((r) => r.categoria === "transporte").reduce((s, r) => s + r.valor, 0);
-  const totB = receipts.filter((r) => r.categoria === "combustivel").reduce((s, r) => s + r.valor, 0);
   const geral = Math.round((totA + totB + totC) * 100) / 100;
-  const adi = Number(trip.adiantamento) || 0;
-  ws.mergeCell(`A${row}:B${row}`, {
-    t: "n", f: `${totalRefs.A}+${totalRefs.B}+${totalRefs.C}`, v: geral, s: S.fechVal });
-  ws.mergeCell(`C${row}:D${row}`, { t: "n", v: adi, s: S.fechVal });
-  ws.mergeCell(`E${row}:F${row}`, {
-    t: "n", f: `MAX(A${row}-C${row},0)`, v: Math.max(geral - adi, 0), s: S.fechVal });
-  ws.mergeCell(`G${row}:H${row}`, {
-    t: "n", f: `MAX(C${row}-A${row},0)`, v: Math.max(adi - geral, 0), s: S.fechVal });
-  row += 2;
+  const adi = Math.round((Number(trip.adiantamento) || 0) * 100) / 100;
+  const restituir = adi > geral;
+  barra(r++, "Fechamento", { t: "medium" });
+  const hf = r;
+  const cab = { h: "center", v: "top", wrap: 1 };
+  put(`A${hf}`, "Valor Geral de Despesas\n(A+B+C)", cab);
+  put(`B${hf}`, "Total/Diária/Adiantamento recebido", cab);
+  put(`C${hf}:D${hf + 1}`, `${restituir ? "[   ]" : "[ X ]"} Valor a Pagar\n${restituir ? "[ X ]" : "[   ]"} Valor a Restituir`,
+    { h: "center", v: "center", wrap: 1 });
+  put(`E${hf}`, "Valor em R$\nou US$ (1)", cab);
+  put(`F${hf}:G${hf}`, "Taxa de Câmbio\n(se aplicável) (2)", cab);
+  put(`H${hf}:I${hf}`, "Valor em R$ (3)", cab);
+  ws.heights.set(hf, 41.4);
+  r++;
+  const val = { b: 1, fmt: "money", h: "center", v: "center" };
+  put(`A${r}`, { f: `${refA}+${refB}+${refC}`, v: geral }, val);
+  put(`B${r}`, adi, val);
+  put(`E${r}`, { f: `ABS(A${r}-B${r})`, v: Math.abs(geral - adi) }, val);
+  put(`F${r}:G${r}`, null, val);
+  put(`H${r}:I${r}`, null, val);
+  ws.heights.set(r, 22.5);
+  r++;
 
-  /* ---- autorização */
-  ws.mergeStr(`A${row}:H${row}`, "Autorização do Documento", S.secao);
-  row++;
-  ws.mergeStr(`A${row}:B${row}`, "Data:", S.cell);
-  ws.mergeStr(`C${row}:H${row}`, "Aprovador (Coordenação do Projeto):", S.cell);
-  ws.heights.set(row, 34);
-  row++;
-  ws.mergeStr(`A${row}:B${row}`, "Data:", S.cell);
-  ws.mergeStr(`C${row}:H${row}`, "Carimbo / Assinatura (Administração Superior):", S.cell);
-  ws.heights.set(row, 34);
-  row += 2;
-  ws.mergeStr(`A${row}:H${row + 1}`,
-    "Nota: * Para todos os casos devem ser anexados os “Comprovantes de Despesas” — seguem no PDF " +
-    "gerado pelo Travelness.  * O valor a pagar/restituir é a diferença entre o Total Geral de " +
-    "Despesas e o Total Diária/Adiantamento recebido, na moeda da prestação de contas.", S.nota);
+  /* ---- autorização e notas */
+  barra(r++, "Autorização do Documento");
+  put(`A${r}:A${r + 2}`, "Data", { h: "center", v: "top" });
+  put(`B${r}:I${r + 2}`, "Aprovador (Coordenação do Projeto)", { h: "center", v: "bottom" });
+  r += 3;
+  put(`A${r}:D${r}`, "Espaço Reservado para assinatura da Administração Superior", { ...cinza, b: 1, r: "" });
+  put(`E${r}:I${r}`, "Nota:", { b: 1, sz: 8, fill: FGV.branco, v: "top", bt: "" });
+  r++;
+  const notas = [
+    "* Para todos os casos devem ser anexados",
+    "os “Comprovantes de Despesas” (seguem no PDF gerado pelo Travelness).",
+    "*(1) O valor calculado será a diferença entre o Total Geral de Despesas",
+    "e o Total Diária/Adiantamento recebido, na moeda da prestação de",
+    "contas.",
+    "*(2) Utilizar a mesma taxa de câmbio das diárias/adiantamentos recebi-",
+    "dos.",
+    "*(3) Este campo somente será utilizado e calculado para conversão das",
+    "despesas em moeda estrangeira.",
+  ];
+  put(`A${r}:A${r + notas.length - 1}`, "Data", { h: "center", v: "bottom", bt: "medium" });
+  put(`B${r}:D${r + notas.length - 1}`, "Carimbo / Assinatura", { h: "center", v: "bottom", bt: "medium" });
+  notas.forEach((t, i) => {
+    put(`E${r + i}:I${r + i}`, t, { sz: 8, h: "left", v: "top", t: "", bt: i === notas.length - 1 ? "medium" : "" });
+    ws.heights.set(r + i, 12);
+  });
   return ws;
 }
 
@@ -450,7 +553,8 @@ export function buildCsvLayout(profile, trip, receipts) {
     if (cell.d) { const [y, m, d] = cell.d.split("-"); return `${d}/${m}/${y}`; }
     if (cell.t === "n") {
       const n = Number(cell.v) || 0;
-      return Number.isInteger(n) && (cell.s === S.cell || cell.s === S.base) ? String(n) : n.toFixed(2).replace(".", ",");
+      const fmt = (XF_SPEC[cell.s] || {}).fmt;
+      return !fmt && Number.isInteger(n) ? String(n) : n.toFixed(2).replace(".", ",");
     }
     return String(cell.v).replace(/\s*\r?\n\s*/g, " ");
   };
@@ -469,26 +573,14 @@ export function buildCsvLayout(profile, trip, receipts) {
    negrito, mesclas, larguras e valores numéricos). É o formato de planilha formatada que o menu
    de compartilhar do Chrome aceita (ele recusa .xlsx/.xls/.ods). x:num e mso-number-format são
    lidos pelo Excel; sdval/sdnum, pelo LibreOffice. Estilos espelham o cellXfs de STYLES_XML. */
-const NAVY = "#1F3A5F", SEC = "#DCE6F2", LBL = "#F2F5F9", LINHA = ".5pt solid #9AA4B2";
-const HTML_ST = {
-  [S.titulo]: { bg: NAVY, b: 1, sz: 14, cor: "#FFFFFF", al: "center", va: "middle" },
-  [S.secao]: { bg: SEC, b: 1, bd: 1 },
-  [S.cabec]: { bg: NAVY, b: 1, cor: "#FFFFFF", bd: 1, al: "center", va: "middle", wrap: 1 },
-  [S.cell]: { bd: 1 },
-  [S.wrap]: { bd: 1, va: "top", wrap: 1 },
-  [S.money]: { bd: 1, fmt: "money" },
-  [S.date]: { bd: 1, al: "center", va: "top", fmt: "date" },
-  [S.totLabel]: { b: 1, al: "right" },
-  [S.totMoney]: { b: 1, fmt: "money" },
-  [S.nota]: { i: 1, sz: 9, cor: "#555555", va: "top", wrap: 1 },
-  [S.fechKey]: { bg: NAVY, b: 1, cor: "#FFFFFF", bd: 1, al: "center", va: "middle", wrap: 1 },
-  [S.fechVal]: { b: 1, sz: 12, bd: 1, al: "center", va: "middle", fmt: "money" },
-  [S.label]: { bg: LBL, b: 1, bd: 1 },
-};
+const BORDA_CSS = { thin: ".5pt solid #000000", medium: "1.5pt solid #000000" };
+const hexCss = (argb) => "#" + argb.slice(-6);
 const brlNum = (n) => (Number(n) || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function buildHtmlLayout(profile, trip, receipts) {
   const ws = buildMain(profile, trip, receipts);
+  /* A logo vai como imagem da própria página: o navegador mostra; o Excel pode ignorá-la. */
+  const logo = `<img src="data:image/png;base64,${LOGO_FGV_PNG}" width="168" height="29" alt="Fundação Getulio Vargas" style="float:right;margin:4px 6px">`;
   let maxR = 0, maxC = 0;
   for (const ref of ws.cells.keys()) {
     const [r, c] = refToRC(ref);
@@ -508,16 +600,22 @@ export function buildHtmlLayout(profile, trip, receipts) {
       const ref = colName(c) + r;
       if (coberta.has(ref)) continue;
       const cell = ws.cells.get(ref) || { v: "", s: 0 };
-      const st = HTML_ST[cell.s] || {};
-      const css = ["font-family:Calibri,Arial,sans-serif", `font-size:${st.sz || 11}pt`];
+      const st = XF_SPEC[cell.s] || {};
+      const bg = st.fill ? hexCss(st.fill) : "";
+      const css = ["font-family:Calibri,Arial,sans-serif", `font-size:${st.sz || 10}pt`, "color:#000000"];
       if (st.b) css.push("font-weight:700");
       if (st.i) css.push("font-style:italic");
-      if (st.cor) css.push(`color:${st.cor}`);
-      if (st.bg) css.push(`background:${st.bg}`);
-      if (st.bd) css.push(`border:${LINHA}`);
-      css.push(`vertical-align:${st.va || "bottom"}`, st.wrap ? "white-space:normal" : "white-space:nowrap");
-      let attrs = st.bg ? ` bgcolor="${st.bg}"` : "";
+      if (bg) css.push(`background:${bg}`);
       const [rs, cs] = span.get(ref) || [1, 1];
+      /* numa faixa mesclada, a borda direita e a de baixo são as da última célula */
+      const [r0, c0] = refToRC(ref);
+      const fim = XF_SPEC[(ws.cells.get(colName(c0 + cs - 1) + (r0 + rs - 1)) || {}).s] || st;
+      for (const [ladoCss, est] of [["top", st.t], ["left", st.l], ["right", fim.r], ["bottom", fim.bt]]) {
+        if (est) css.push(`border-${ladoCss}:${BORDA_CSS[est]}`);
+      }
+      const va = { center: "middle", top: "top" }[st.v] || "bottom";
+      css.push(`vertical-align:${va}`, st.wrap ? "white-space:normal" : "white-space:nowrap");
+      let attrs = bg ? ` bgcolor="${bg}"` : "";
       if (rs > 1) attrs += ` rowspan="${rs}"`;
       if (cs > 1) attrs += ` colspan="${cs}"`;
       let txt = "";
@@ -541,14 +639,14 @@ export function buildHtmlLayout(profile, trip, receipts) {
           attrs += ` sdnum="1033;0;#,##0.00"`;
           css.push("mso-number-format:'\\#\\,\\#\\#0\\.00'");
         }
-        if (!st.al) css.push("text-align:right");
+        if (!st.h) css.push("text-align:right");
       } else if (!vazio) {
         txt = String(cell.v);
       }
-      if (st.al) css.push(`text-align:${st.al}`);
+      if (st.h) css.push(`text-align:${st.h}`);
       let inner = esc(txt).replace(/\r?\n/g, "<br>");
-      if (inner && st.cor) inner = `<font color="${st.cor}">${inner}</font>`;
       if (inner && st.b) inner = `<b>${inner}</b>`;
+      if (ws.logo && ref === "F1") inner = logo;
       if (inner && st.i) inner = `<i>${inner}</i>`;
       tds.push(`<td${attrs} style="${css.join(";")}">${inner}</td>`);
     }
@@ -572,9 +670,11 @@ export async function buildXlsx(profile, trip, receipts, type = "blob") {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
+<Default Extension="png" ContentType="image/png"/>
 <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
 ${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}
 <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+${sheets[0].logo ? '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>' : ""}
 </Types>`);
 
   zip.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -596,8 +696,18 @@ ${sheets.map((_, i) =>
 <Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>`);
 
-  zip.file("xl/styles.xml", STYLES_XML);
   sheets.forEach((s, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, s.toXML()));
+  zip.file("xl/styles.xml", stylesXml());          // depois das abas: os estilos nascem nelas
+  const L = sheets[0].logo;
+  if (L) {
+    zip.file("xl/worksheets/_rels/sheet1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`);
+    zip.file("xl/drawings/_rels/drawing1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo_fgv.png"/></Relationships>`);
+    zip.file("xl/drawings/drawing1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>${L.col}</xdr:col><xdr:colOff>${L.colOff}</xdr:colOff><xdr:row>${L.row}</xdr:row><xdr:rowOff>${L.rowOff}</xdr:rowOff></xdr:from><xdr:ext cx="${L.cx}" cy="${L.cy}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo FGV"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${L.cx}" cy="${L.cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`);
+    zip.file("xl/media/logo_fgv.png", b64bytes(LOGO_FGV_PNG));
+  }
 
   return zip.generateAsync({
     type,                                   // "nodebuffer" nos testes, "blob" no navegador

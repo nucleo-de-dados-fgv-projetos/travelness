@@ -84,6 +84,17 @@ No Gmail use uma **senha de app**, não a senha da conta.
 
 ---
 
+## Planilha (modelo FGV)
+
+A aba **RELATÓRIO DESPESAS** segue o formulário oficial "Prestação de Contas de Viagens" da FGV
+(`tabela_Reembolso.xlsx`): logo da Fundação Getulio Vargas, faixas cinza, campos verde-claros, Calibri 10,
+moldura média e as seções Táxi (A), Combustível (B), Extra Refeição/Hotel/Estacionamento/Outros (C),
+Dados Bancários, Fechamento, Autorização e Notas. Cada seção tem as linhas do modelo (5, 4 e 13) e
+cresce se houver mais cupons. Em Combustível, o consumo é o total de litros do cupom (ou km ÷ 7) e o
+valor do litro sai de valor ÷ litros, então o reembolso é o valor do cupom. A aba **Cupons (dados)**
+continua com todos os campos lidos. O CSV e o HTML do compartilhamento saem do mesmo layout
+(`src/xlsx.js`: `buildMain`, `buildCsvLayout`, `buildHtmlLayout`).
+
 ## Compartilhar e enviar
 
 Exportar tem dois botões que abrem o menu do aparelho com o PDF e o texto da viagem (o mesmo do
