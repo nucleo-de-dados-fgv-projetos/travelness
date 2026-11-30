@@ -112,16 +112,13 @@ fica em *Baixar arquivos*.
 
 - **Enviar por e-mail** leva o PDF e a planilha HTML como anexos, com o assunto e o texto da prestação
   de contas no corpo (o Gmail e o Outlook aceitam vários anexos de uma vez).
-- **Compartilhar por WhatsApp** envia em **4 etapas**, um item por vez: o texto, o PDF, a planilha
-  HTML e o Excel (.xlsx). O WhatsApp do celular descarta os arquivos quando recebe dois ou mais
-  documentos juntos (fica só o texto, ou "mensagem vazia"), e ignora o texto quando recebe um
-  documento; um item por vez ele aceita. O primeiro toque já abre o menu com o texto; depois, cada
-  etapa tem o seu botão. Em todas, escolha a mesma conversa (a partir da segunda, ela aparece no topo
-  do menu). Como o Chrome não deixa o .xlsx passar pelo menu nem sozinho, no Android a 4ª etapa
-  **baixa o Excel** e a pessoa anexa na conversa (clipe → Documento). No iPhone ela vai pelo menu,
-  como as outras.
+- **Compartilhar por WhatsApp** envia em **3 etapas**, um item por vez: o texto, o PDF e a planilha
+  HTML. O WhatsApp do celular descarta os arquivos quando recebe dois ou mais documentos juntos (fica só
+  o texto, ou "mensagem vazia"), e ignora o texto quando recebe um documento; um item por vez ele
+  aceita. O primeiro toque já abre o menu com o texto; depois, cada etapa tem o seu botão. Em todas,
+  escolha a mesma conversa (a partir da segunda, ela aparece no topo do menu).
 
-No Safari e nos navegadores do iPhone o e-mail leva a `.xlsx` de verdade no lugar do HTML. Se o
+No Safari e nos navegadores do iPhone a planilha vai como `.xlsx` de verdade, no lugar do HTML. Se o
 aparelho recusar o HTML, vai um CSV no layout da planilha.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a

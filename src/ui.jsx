@@ -606,29 +606,20 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
   /* WhatsApp do celular: quando recebe dois ou mais documentos de uma vez pelo menu de
      compartilhar, ele descarta os arquivos (fica só o texto, ou "mensagem vazia" se não houver
      texto); e, com um documento, ignora o texto. Um item por vez ele aceita. Por isso o envio é
-     feito em etapas, cada uma com um item só: o texto, o PDF, a planilha formatada e o Excel. Cada
-     etapa precisa de um toque próprio, porque o menu do aparelho só abre logo depois de um toque.
-     O Excel (.xlsx) só passa pelo menu onde o navegador aceita (iPhone). No Chrome, nem sozinho: a
-     4ª etapa baixa o arquivo para a pessoa anexar na conversa (clipe → Documento). */
+     feito em etapas, cada uma com um item só: o texto, o PDF e a planilha. Cada etapa precisa de
+     um toque próprio, porque o menu do aparelho só abre logo depois de um toque. */
   const [wa, setWa] = useState(null);                 // null = etapas fechadas; { feitos: [ids] }
-  const formatada = !pronto ? null : canShareFiles([html]) ? html : csv;
-  const excelBaixa = !xlsxNoMenu;
   const etapasWa = !pronto ? [] : [
     { id: "texto", titulo: "Texto da prestação de contas", detalhe: "o mesmo resumo que vai no e-mail",
       dados: { text: textoPadrao.body } },
     { id: "pdf", titulo: "PDF das notas", detalhe: "capa, índice e fotos dos cupons, com a planilha Excel dentro",
       dados: { files: [built.pdf] } },
-    { id: "formatada",
-      titulo: formatada === html ? "Planilha formatada" : "Planilha (CSV)",
-      detalhe: formatada === html ? "layout do Excel; abre no navegador ou no Excel do computador"
+    { id: "planilha",
+      titulo: tipoPlanilha === "xlsx" ? "Planilha Excel" : tipoPlanilha === "html" ? "Planilha formatada" : "Planilha (CSV)",
+      detalhe: tipoPlanilha === "xlsx" ? "arquivo .xlsx no modelo FGV"
+        : tipoPlanilha === "html" ? "layout do Excel; abre no navegador ou no Excel do computador"
         : "no layout da planilha; abre no Excel",
-      dados: { files: [formatada] } },
-    excelBaixa
-      ? { id: "excel", titulo: "Planilha Excel (.xlsx)", baixar: true,
-          detalhe: "o Chrome não deixa o .xlsx passar pelo menu: toque para baixar e anexe na conversa (clipe → Documento)",
-          detalheFeito: "baixado: na conversa, toque no clipe → Documento e escolha o arquivo .xlsx" }
-      : { id: "excel", titulo: "Planilha Excel (.xlsx)", detalhe: "arquivo .xlsx no modelo FGV",
-          dados: { files: [built.xlsx] } },
+      dados: { files: [planilha] } },
   ];
   const feitosWa = wa?.feitos || [];
   const atualWa = etapasWa.findIndex((et) => !feitosWa.includes(et.id));
@@ -636,12 +627,6 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
   async function enviarEtapaWa(i) {
     const et = etapasWa[i];
     if (!et) return;
-    if (et.baixar) {                                  // Excel no Chrome: baixa para anexar na conversa
-      downloadBlob(built.xlsx, built.xlsx.name);
-      setWa((w) => ({ feitos: [...new Set([...(w?.feitos || []), et.id])] }));
-      push(`Excel baixado. Na conversa do WhatsApp, toque no clipe → Documento e escolha “${built.xlsx.name}”.`, "ok");
-      return;
-    }
     setBusy("wa" + i);
     try {
       await navigator.share(et.dados);               // chamado ainda dentro do toque
@@ -733,11 +718,8 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
                   </div>
                   <p>
                     {atualWa === -1
-                      ? (excelBaixa
-                        ? "Pronto! Falta anexar o Excel baixado na conversa (clipe → Documento). Depois, confira se chegaram os 4 itens."
-                        : "Pronto! Confira na conversa se chegaram o texto, o PDF e as duas planilhas.")
-                      : "O WhatsApp aceita um item por vez. Toque em cada etapa e escolha a mesma conversa (depois da primeira vez, ela aparece no topo do menu)."
-                        + (excelBaixa ? " Na última, o Excel é baixado para você anexar." : "")}
+                      ? "Pronto! Confira na conversa se chegaram o texto, o PDF e a planilha."
+                      : "O WhatsApp aceita um item por vez. Toque em cada etapa e escolha a mesma conversa (depois da primeira vez, ela aparece no topo do menu)."}
                   </p>
                   {etapasWa.map((et, i) => {
                     const feito = feitosWa.includes(et.id);
@@ -746,9 +728,8 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
                       <button key={et.id} className={`wa-step${feito ? " feito" : ""}${atual ? " atual" : ""}`}
                               onClick={() => enviarEtapaWa(i)} disabled={busy !== null}>
                         <span className="num">{feito ? <Icon name="check" size={16} /> : i + 1}</span>
-                        <span className="txt"><b>{et.titulo}</b><small>{feito && et.detalheFeito ? et.detalheFeito : et.detalhe}</small></span>
-                        <span className="acao">{busy === "wa" + i ? "Abrindo…"
-                          : feito ? (et.baixar ? "Baixado" : "Feito") : atual ? (et.baixar ? "Baixar" : "Enviar") : ""}</span>
+                        <span className="txt"><b>{et.titulo}</b><small>{et.detalhe}</small></span>
+                        <span className="acao">{busy === "wa" + i ? "Abrindo…" : feito ? "Feito" : atual ? "Enviar" : ""}</span>
                       </button>
                     );
                   })}
@@ -766,9 +747,8 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
               Escolha o app no menu do aparelho. No e-mail vão o PDF e a planilha{" "}
               {tipoPlanilha === "xlsx" ? "Excel (.xlsx)" : tipoPlanilha === "html" ? "formatada (HTML)" : "em CSV"}{" "}
               como anexos, com o texto da prestação de contas no corpo. No WhatsApp, que aceita um item
-              por vez, o envio é feito em {etapasWa.length} etapas: texto, PDF, planilha formatada e Excel
-              {excelBaixa ? " (neste aparelho o Excel é baixado para você anexar na conversa)" : ""}. O PDF
-              leva a planilha Excel dentro (no Adobe Acrobat Reader do computador, clique no clipe da capa).
+              por vez, o envio é feito em {etapasWa.length} etapas: texto, PDF e planilha. O PDF leva a
+              planilha Excel dentro (no Adobe Acrobat Reader do computador, clique no clipe da capa).
             </p>
           )}
         </div>
