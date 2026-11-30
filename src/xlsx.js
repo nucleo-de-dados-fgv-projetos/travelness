@@ -378,8 +378,10 @@ function buildMain(profile, trip, receipts) {
     else if (x && x.km) consumo = { f: `D${r}/7`, v: Number(x.km) / 7 };
     const litros = consumo == null ? 0 : (typeof consumo === "number" ? consumo : consumo.v);
     put(`A${r}`, x ? { date: x.data } : null, { ...verde, h: "center", fmt: "date" });
-    put(`B${r}`, x ? (x.origem || "") : null, { ...verde, wrap: 1 });
-    put(`C${r}`, x ? (x.destino || "") : null, { ...verde, wrap: 1 });
+    put(`B${r}`, x ? (x.origem || "") : null, { ...verde, wrap: 1, v: "top" });
+    put(`C${r}`, x ? (x.destino || "") : null, { ...verde, wrap: 1, v: "top" });
+    const nTrecho = x ? Math.max(linhasPara(x.origem, 18.4), linhasPara(x.destino, 11.7)) : 1;
+    if (nTrecho > 1) ws.heights.set(r, 13 * nTrecho);
     put(`D${r}`, x && x.km != null ? Number(x.km) : null, { ...verde, h: "center", fmt: "dec2" });
     put(`E${r}:G${r}`, consumo, { h: "center", fmt: "dec2" });
     put(`H${r}`, litros ? x.valor / litros : null, { ...verde, h: "center", fmt: "money" });

@@ -503,14 +503,23 @@ function ReceiptSheet({ receipt, onSaved, onDelete, onClose, push, review }) {
       <Field label="Estabelecimento">
         <input value={f.estabelecimento || ""} onChange={set("estabelecimento")} placeholder="Nome do local" />
       </Field>
-      <Field label="Descrição" hint="É o texto que aparece na planilha.">
+      <Field label="Descrição" hint={f.categoria === "transporte" || f.categoria === "combustivel"
+        ? "Aparece no PDF e na aba de dados; na planilha entram a origem e o destino."
+        : "É o texto que aparece na planilha."}>
         <input value={f.descricao || ""} onChange={set("descricao")}
                placeholder={f.categoria === "alimentacao" ? "Almoço" : "Descrição da despesa"} />
       </Field>
-      {f.categoria === "transporte" && (
+      {(f.categoria === "transporte" || f.categoria === "combustivel") && (
+        /* combustível: o trecho percorrido com o carro, que vai para a seção (B) da planilha */
         <div className="row stack-sm">
-          <Field label="Origem"><input value={f.origem || ""} onChange={set("origem")} /></Field>
-          <Field label="Destino"><input value={f.destino || ""} onChange={set("destino")} /></Field>
+          <Field label="Origem">
+            <input value={f.origem || ""} onChange={set("origem")}
+                   placeholder={f.categoria === "combustivel" ? "Cidade ou local de saída" : ""} />
+          </Field>
+          <Field label="Destino">
+            <input value={f.destino || ""} onChange={set("destino")}
+                   placeholder={f.categoria === "combustivel" ? "Cidade ou local de chegada" : ""} />
+          </Field>
         </div>
       )}
       {f.categoria === "combustivel" && (
@@ -586,7 +595,11 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
     ? new File([buildHtmlLayout(profile, trip, receipts)], built.xlsx.name.replace(/\.xlsx$/i, ".html"),
         { type: "text/html" })
     : null), [built.xlsx, profile, trip, receipts]);
-  const emailFiles = pronto ? [built.pdf, xlsxNoMenu ? built.xlsx : csv] : null;
+  /* O PDF já leva a planilha Excel dentro (ver backend.local.js e pdf.js).
+     E-mail: o PDF, com o texto no corpo. WhatsApp: o PDF e a planilha formatada em HTML (que se vê
+     sem programa nenhum), com o texto copiado para colar. Onde o menu aceita .xlsx (iPhone), o
+     .xlsx de verdade vai junto nos dois. Se o aparelho recusar o .html, vai o CSV no lugar. */
+  const emailFiles = !pronto ? null : xlsxNoMenu ? [built.pdf, built.xlsx] : [built.pdf];
   const waFiles = !pronto ? null
     : xlsxNoMenu ? [built.pdf, built.xlsx]
     : canShareFiles([built.pdf, html]) ? [built.pdf, html] : [built.pdf, csv];
@@ -681,11 +694,11 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
           )}
           {podeCompartilhar && (
             <p className="hint">
-              Escolha o app no menu do aparelho. No e-mail vão o PDF e a planilha, com o texto da
-              prestação de contas no corpo; no WhatsApp, o texto é copiado para você colar na conversa.
-              {xlsxNoMenu
-                ? ""
-                : " Neste navegador a planilha vai em CSV no e-mail (abre direto no Excel, sem cores) e formatada em HTML no WhatsApp (abra com o Excel); o .xlsx fica em “Baixar arquivos”."}
+              Escolha o app no menu do aparelho. O PDF leva a planilha Excel dentro (no Adobe Acrobat
+              Reader do computador, clique no clipe da capa). No e-mail vão o PDF e o texto da prestação
+              de contas no corpo; no WhatsApp vão o PDF e a planilha formatada, e o texto é copiado para
+              você colar na conversa.
+              {xlsxNoMenu ? " Neste aparelho a planilha .xlsx também vai como anexo." : ""}
             </p>
           )}
         </div>

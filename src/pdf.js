@@ -1,7 +1,7 @@
 /* PDF dos comprovantes, gerado no navegador com pdf-lib.
    Mesmo layout de exporters.py: capa com resumo, índice e uma página por nota. */
 
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFName, PDFString, PDFHexString, StandardFonts, rgb } from "pdf-lib";
 import { periodo } from "./xlsx.js";
 
 const A4 = [595.28, 841.89];
@@ -36,7 +36,13 @@ const san = (s) => String(s ?? "")
   .replace(/[→←•−  ]/g, (c) => SUBS[c])
   .replace(/[Ā-‒―-‛„-‥‧-￿]/g, "");
 
-export async function buildPdf(profile, trip, receipts, images) {
+/**
+ * anexo (opcional): { bytes, name, mime, desc } — arquivo guardado DENTRO do PDF (a planilha
+ * Excel). O menu de compartilhar do Chrome no Android recusa .xlsx, mas aceita PDF; assim o Excel
+ * viaja junto. Quem recebe abre no Adobe Acrobat Reader (computador): o painel "Anexos" já abre
+ * sozinho e há um clipe clicável na capa. Celular e navegador costumam não mostrar o anexo.
+ */
+export async function buildPdf(profile, trip, receipts, images, anexo = null) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -69,6 +75,8 @@ export async function buildPdf(profile, trip, receipts, images) {
 
   /* ------------------------------------------------------------ capa */
   let page = doc.addPage(A4);
+  const capa = page;
+  const RODAPE_CAPA = anexo ? mm(34) : mm(20);   // espaço do aviso da planilha anexada
   const text = (p, t, x, y, { size = 10, f = font, color = INK } = {}) =>
     p.drawText(san(t), { x, y, size, font: f, color });
 
@@ -137,9 +145,9 @@ export async function buildPdf(profile, trip, receipts, images) {
   };
   y = header(page, y);
   receipts.forEach((r, i) => {
-    if (y < mm(20)) { page = doc.addPage(A4); y = header(page, H - mm(20)); }
+    if (y < (page === capa ? RODAPE_CAPA : mm(20))) { page = doc.addPage(A4); y = header(page, H - mm(20)); }
     let desc = r.descricao || r.estabelecimento || "";
-    if (r.categoria === "transporte" && (r.origem || r.destino)) {
+    if ((r.categoria === "transporte" || r.categoria === "combustivel") && (r.origem || r.destino)) {
       desc = `${desc}: ${r.origem} -> ${r.destino}`;
     }
     text(page, String(i + 1), cols[0], y, { size: 9.5 });
@@ -193,6 +201,49 @@ export async function buildPdf(profile, trip, receipts, images) {
     }
   }
 
+  if (anexo?.bytes?.length) anexarArquivo(doc, capa, anexo, { font, bold, text, clip, W });
+
   const bytes = await doc.save();
   return new Blob([bytes], { type: "application/pdf" });
+}
+
+/* Guarda o arquivo no PDF três vezes "à vista": na lista de anexos do documento (painel
+   "Anexos" do Acrobat), como clipe clicável na capa (anotação FileAttachment) e no aviso
+   desenhado na capa, que explica onde clicar. Um só fluxo de bytes serve aos dois primeiros. */
+function anexarArquivo(doc, capa, anexo, { font, bold, text, clip, W }) {
+  const ctx = doc.context;
+  const nome = anexo.name || "planilha.xlsx";
+  const agora = PDFString.fromDate(new Date());
+  const efRef = ctx.register(ctx.flateStream(anexo.bytes, {
+    Type: "EmbeddedFile",
+    Subtype: anexo.mime || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    Params: { Size: anexo.bytes.length, ModDate: agora, CreationDate: agora },
+  }));
+  const fsRef = ctx.register(ctx.obj({
+    Type: "Filespec", F: PDFString.of(nome.replace(/[^\x20-\x7e]/g, "_")), UF: PDFHexString.fromText(nome),
+    EF: { F: efRef, UF: efRef }, Desc: PDFHexString.fromText(anexo.desc || "Planilha de prestação de contas (Excel)"),
+    AFRelationship: "Supplement",
+  }));
+  doc.catalog.set(PDFName.of("Names"), ctx.obj({ EmbeddedFiles: { Names: [PDFHexString.fromText(nome), fsRef] } }));
+  doc.catalog.set(PDFName.of("AF"), ctx.obj([fsRef]));
+  doc.catalog.set(PDFName.of("PageMode"), PDFName.of("UseAttachments"));   // Acrobat abre com "Anexos" à mostra
+
+  // aviso no rodapé da capa, com o clipe à esquerda
+  const x = M, y = mm(10), w = W - 2 * M, h = mm(19);
+  const AZUL = rgb(0.17, 0.37, 0.65);
+  capa.drawRectangle({ x, y, width: w, height: h, color: rgb(0.95, 0.97, 1), borderColor: AZUL, borderWidth: 1 });
+  capa.drawRectangle({ x: x + 8, y: y + (h - 30) / 2, width: 30, height: 30, color: WHITE, borderColor: AZUL, borderWidth: 0.8 });
+  const tx = x + 48, larg = w - 56;
+  text(capa, clip("Planilha Excel anexada a este PDF - clique duas vezes no clipe ao lado", bold, 10, larg),
+    tx, y + h - mm(5.6), { size: 10, f: bold, color: rgb(0.1, 0.2, 0.4) });
+  text(capa, clip(`Arquivo: ${nome}`, font, 7.5, larg), tx, y + mm(7.2), { size: 7.5 });
+  text(capa, clip("Também no painel \u201cAnexos\u201d do Adobe Acrobat Reader (computador). No celular e no navegador o anexo não aparece.",
+    font, 7.5, larg), tx, y + mm(3.2), { size: 7.5 });
+  const annot = ctx.register(ctx.obj({
+    Type: "Annot", Subtype: "FileAttachment",
+    Rect: [x + 10, y + (h - 30) / 2 + 2, x + 36, y + (h - 30) / 2 + 28],
+    FS: fsRef, Name: "Paperclip", F: 4, C: [0.17, 0.37, 0.65],
+    Contents: PDFHexString.fromText(`${nome} - clique duas vezes para abrir`), T: PDFHexString.fromText("Travelness"),
+  }));
+  capa.node.addAnnot(annot);
 }

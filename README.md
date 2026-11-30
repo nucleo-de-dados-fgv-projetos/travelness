@@ -90,8 +90,9 @@ A aba **RELATÓRIO DESPESAS** segue o formulário oficial "Prestação de Contas
 (`tabela_Reembolso.xlsx`): logo da Fundação Getulio Vargas, faixas cinza, campos verde-claros, Calibri 10,
 moldura média e as seções Táxi (A), Combustível (B), Extra Refeição/Hotel/Estacionamento/Outros (C),
 Dados Bancários, Fechamento, Autorização e Notas. Cada seção tem as linhas do modelo (5, 4 e 13) e
-cresce se houver mais cupons. Em Combustível, o consumo é o total de litros do cupom (ou km ÷ 7) e o
-valor do litro sai de valor ÷ litros, então o reembolso é o valor do cupom. A aba **Cupons (dados)**
+cresce se houver mais cupons. Em Combustível, o trecho percorrido (Origem e Destino) vem dos campos de
+mesmo nome da tela do cupom, o consumo é o total de litros do cupom (ou km ÷ 7) e o valor do litro sai
+de valor ÷ litros, então o reembolso é o valor do cupom. A aba **Cupons (dados)**
 continua com todos os campos lidos. O CSV e o HTML do compartilhamento saem do mesmo layout
 (`src/xlsx.js`: `buildMain`, `buildCsvLayout`, `buildHtmlLayout`).
 
@@ -103,17 +104,17 @@ toque ainda é recente.
 
 **Planilha.** O Chrome, o Edge e o Samsung Internet recusam qualquer arquivo de planilha (.xlsx, .xls,
 .ods) no menu de compartilhar ("Permission denied"); só deixam passar PDF, imagem, áudio, vídeo e texto
-(CSV, TXT, HTML). Por isso, nesses navegadores:
+(CSV, TXT, HTML). Por isso **o PDF leva a planilha Excel dentro** (anexo do próprio PDF): no Adobe Acrobat
+Reader do computador o painel "Anexos" abre sozinho e há um clipe clicável na capa. No celular e no
+navegador o anexo do PDF não aparece.
 
-- **Enviar por e-mail** leva o PDF e a planilha em **CSV com a mesma estrutura da aba "RELATÓRIO
-  DESPESAS"** (linhas e colunas A–H, cp1252, `;` e vírgula decimal: abre direto no Excel, sem cores),
-  com o texto da prestação de contas no corpo do e-mail.
-- **Compartilhar por WhatsApp** leva o PDF e a planilha **formatada em HTML** (cores, negrito, mesclas e
-  valores numéricos; abra com Excel → Arquivo → Abrir ou "Abrir com → Excel"). Com vários arquivos o
-  WhatsApp descarta o texto, então o texto é copiado para a área de transferência para colar na conversa.
-- Nada é baixado automaticamente; a `.xlsx` formatada fica em *Baixar arquivos*.
+- **Enviar por e-mail** leva o PDF (com o Excel dentro) e o texto da prestação de contas no corpo.
+- **Compartilhar por WhatsApp** leva o PDF (com o Excel dentro) e a planilha **formatada em HTML**
+  (cores, logo, mesclas e valores; abre em qualquer aparelho e no Excel por "Abrir com → Excel"). Com
+  vários arquivos o WhatsApp descarta o texto, então o texto é copiado para colar na conversa.
+- Nada é baixado automaticamente; a `.xlsx` formatada também fica em *Baixar arquivos*.
 
-No Safari e nos navegadores do iPhone a `.xlsx` vai direto pelo menu nos dois botões.
+No Safari e nos navegadores do iPhone a `.xlsx` vai também como anexo nos dois botões.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a
 conversa com o texto; arraste os arquivos para ela.

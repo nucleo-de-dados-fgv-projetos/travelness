@@ -106,8 +106,14 @@ export const backend = {
       }
       if (paginas.length) images.set(r.id, paginas);
     }
+    // a planilha Excel vai dentro do PDF: o PDF passa pelo menu de compartilhar, o .xlsx não
+    const anexo = {
+      bytes: await buildXlsx(profile, trip, receipts, "uint8array"),
+      name: baseFilename(trip, receipts, "xlsx"), mime: XLSX_MIME,
+      desc: "Planilha de prestação de contas (Excel, modelo FGV)",
+    };
     return {
-      blob: await buildPdf(profile, trip, receipts, images),
+      blob: await buildPdf(profile, trip, receipts, images, anexo),
       filename: baseFilename(trip, receipts, "pdf"),
       type: "application/pdf",
     };
