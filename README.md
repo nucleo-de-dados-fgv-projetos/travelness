@@ -126,7 +126,12 @@ Abaixo, o bloco **Comprovante da rota**:
 
 A imagem é gravada na hora, junto do cupom, e vai para o **PDF numa página própria, logo depois do
 cupom**, com o trecho (com as paradas), os km e de onde veio (mapa gerado ou print). "Remover" apaga a
-imagem. Só existe no app do GitHub Pages; a versão com servidor Flask não mostra esses recursos.
+imagem.
+
+**Ao exportar, o mapa entra sempre.** Ao abrir a tela Exportar, antes de montar os arquivos, o app gera
+sozinho o mapa de todo cupom de combustível que tenha origem e destino e ainda não tenha mapa nem
+print (preenchendo os km vazios com a distância da rota), e avisa os que ficaram sem mapa: sem origem
+e destino, endereço não encontrado ou sem internet. Só existe no app do GitHub Pages; a versão com servidor Flask não mostra esses recursos.
 
 Por que não o mapa do Google gerado pelo app: exigiria uma chave paga da Google Maps Platform (projeto
 no Google Cloud com conta de faturamento), e os termos do Google limitam guardar as imagens do mapa.

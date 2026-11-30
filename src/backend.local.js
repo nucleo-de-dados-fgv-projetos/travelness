@@ -3,7 +3,7 @@
 
 import * as store from "./store.js";
 import { readReceipt, pingServer, warmUpOcr, lerTextoImagem } from "./ocr-engine.js";
-import { kmDeRota } from "./rota.js";
+import { kmDeRota, gerarMapaRota, fmtKm, fmtDuracao } from "./rota.js";
 import { buildXlsx, baseFilename } from "./xlsx.js";
 import { buildPdf } from "./pdf.js";
 
@@ -105,6 +105,37 @@ export const backend = {
     const url = URL.createObjectURL(blob);
     urlCache.set(receipt.rota_key, url);
     return url;
+  },
+
+  /* Antes de exportar: todo cupom de combustível com origem e destino precisa do mapa da rota,
+     que vai no PDF logo depois da nota. Gera o que faltar (e preenche os km vazios com a
+     distância da rota); cupons que já têm mapa ou print ficam como estão. Sem internet, para na
+     primeira falha. Devolve o que foi feito, para a tela avisar. */
+  async garantirMapas(tripId, onEtapa = () => {}) {
+    const { receipts } = await bundle(tripId);
+    const comb = receipts.filter((r) => r.categoria === "combustivel" && !r.rota_key);
+    const alvo = comb.filter((r) => String(r.origem || "").trim() && String(r.destino || "").trim());
+    const semTrecho = comb.filter((r) => !alvo.includes(r));
+    const atualizados = [], falhas = [];
+    let semRede = false;
+    for (let i = 0; i < alvo.length; i++) {
+      const r = alvo[i];
+      if (semRede) { falhas.push({ r, motivo: "sem internet" }); continue; }
+      onEtapa(alvo.length > 1 ? `Gerando o mapa da rota ${i + 1} de ${alvo.length}…` : "Gerando o mapa da rota…");
+      try {
+        const m = await gerarMapaRota([r.origem, ...(r.paradas || []), r.destino]);
+        const kmRota = Math.round(m.km * 10) / 10;
+        const nomes = m.pontos.map((p) => p.nome + (p.aproximado ? " (aprox.)" : "")).join(" → ");
+        const vazio = r.km == null || r.km === "";
+        atualizados.push(await store.setRota(r.id, m.blob, {
+          fonte: "mapa", info: `${nomes} · ${fmtKm(m.km)} km · ${fmtDuracao(m.min)}`, km: vazio ? kmRota : undefined,
+        }));
+      } catch (e) {
+        if (/Sem conexão/.test(e.message)) semRede = true;
+        falhas.push({ r, motivo: /Sem conexão/.test(e.message) ? "sem internet" : /Não achei/.test(e.message) ? "endereço não encontrado" : e.message });
+      }
+    }
+    return { atualizados, falhas, semTrecho };
   },
 
   async buildExport(tripId, kind) {

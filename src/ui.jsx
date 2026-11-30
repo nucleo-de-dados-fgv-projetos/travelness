@@ -23,6 +23,8 @@ const todayISO = () => new Date().toLocaleDateString("sv-SE");
 const IS_LOCAL = backend.kind === "local";
 const APP_VERSION = (typeof document !== "undefined" && document.querySelector('meta[name="app-version"]')?.content) || "";
 
+const pick = (o, ks) => Object.fromEntries(ks.filter((k) => k in o).map((k) => [k, o[k]]));
+
 function fmtDate(iso, opts) {
   if (!iso) return "Sem data";
   const [y, m, d] = iso.split("-").map(Number);
@@ -667,7 +669,7 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
           <input ref={printRef} type="file" accept="image/*" hidden onChange={anexarPrint} />
           <p className="hint">
             O mapa usa a origem, as paradas e o destino acima (OpenStreetMap) e preenche os km; precisa de internet.
-            Prefere o Google Maps?{" "}
+            Se você não gerar, o app gera sozinho ao exportar. Prefere o Google Maps?{" "}
             {temTrecho
               ? <a href={linkGoogleMaps(f.origem, f.destino, paradas)} target="_blank" rel="noopener noreferrer">Abra a rota</a>
               : "Abra a rota"}, tire um print e anexe: o app lê os km do print. A imagem vai para o PDF,
@@ -706,19 +708,49 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
 }
 
 /* ------------------------------------------------------------------ exportar */
-function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
+function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, push, onReceiptsChanged }) {
   const [busy, setBusy] = useState(null);
   const [built, setBuilt] = useState({});            // arquivos já prontos: { xlsx, pdf }
+  const [receipts, setReceipts] = useState(recebidos);
+  const [etapaMapas, setEtapaMapas] = useState("");
   const pend = receipts.filter((r) => r.revisar).length;
   const canShare = typeof navigator !== "undefined" && !!navigator.canShare;
+
+  /* O mapa da rota de cada cupom de combustível vai no PDF logo depois da nota. Ao abrir a tela,
+     antes de montar os arquivos, o app gera os mapas que faltam (cupons com origem e destino) e
+     avisa os que ficaram sem mapa. Uma vez por abertura da tela. */
+  const mapasRef = useRef(null);
+  function prepararMapas() {
+    if (mapasRef.current) return mapasRef.current;
+    if (typeof backend.garantirMapas !== "function") return (mapasRef.current = Promise.resolve());
+    mapasRef.current = backend.garantirMapas(trip.id, setEtapaMapas).then(({ atualizados, falhas, semTrecho }) => {
+      if (atualizados.length) {
+        const porId = new Map(atualizados.map((r) => [r.id, r]));
+        const mescla = (rs) => rs.map((x) => (porId.has(x.id)
+          ? { ...x, ...pick(porId.get(x.id), ["rota_key", "rota_fonte", "rota_info", "km"]) } : x));
+        setReceipts(mescla);
+        onReceiptsChanged?.(mescla);
+        push(`Mapa da rota gerado para ${atualizados.length} cupom${atualizados.length > 1 ? "s" : ""} de combustível; ele vai no PDF logo depois da nota.`, "ok");
+      }
+      const nome = (r) => `${r.estabelecimento || "Combustível"} (${fmtDate(r.data)})`;
+      if (falhas.length) {
+        push(`Sem mapa no PDF: ${falhas.map((f) => `${nome(f.r)}, ${f.motivo}`).join("; ")}. Abra o cupom e gere o mapa ou anexe um print.`, "err");
+      }
+      if (semTrecho.length) {
+        push(`Sem origem e destino, sem mapa no PDF: ${semTrecho.map(nome).join("; ")}. Preencha no cupom.`, "err");
+      }
+    }).catch((e) => push(e.message, "err")).finally(() => setEtapaMapas(""));
+    return mapasRef.current;
+  }
 
   /* O menu de compartilhar do celular só abre enquanto o toque ainda está "fresco" (no
      iPhone, cerca de 1 segundo), e gerar o PDF com as fotos leva mais que isso. Por isso os
      arquivos são montados ao abrir a tela, e o toque no botão só chama o menu. */
   useEffect(() => {
-    if (!canShare) return;
     let dead = false;
     (async () => {
+      await prepararMapas();
+      if (!canShare || dead) return;
       for (const k of ["xlsx", "pdf"]) {
         try {
           const o = await backend.buildExport(trip.id, k);
@@ -795,6 +827,7 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
   async function grab(kind, share) {
     setBusy(kind + (share ? "-s" : ""));
     try {
+      await prepararMapas();
       const out = await backend.buildExport(trip.id, kind);
       const how = await deliver(out, { share });
       if (how === "downloaded") push(`${out.filename} baixado.`, "ok");
@@ -821,6 +854,7 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
     const aba = window.open("about:blank", "_blank");   // abre já, enquanto o clique vale
     setBusy("wa");
     try {
+      await prepararMapas();
       for (const k of ["xlsx", "pdf"]) {
         const f = built[k] || await (async () => {
           const o = await backend.buildExport(trip.id, k);
@@ -852,13 +886,13 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
               <button className="btn primary block" onClick={enviarEmail}
                       disabled={!podeCompartilhar || busy !== null}>
                 <Icon name="mail" size={18} />{" "}
-                {!pronto ? "Preparando arquivos…" : busy === "mail" ? "Abrindo…" : "Enviar por e-mail"}
+                {!pronto ? (etapaMapas || "Preparando arquivos…") : busy === "mail" ? "Abrindo…" : "Enviar por e-mail"}
               </button>
               {!wa ? (
                 <button className="btn whats block" onClick={() => { setWa({ feitos: [] }); enviarEtapaWa(0); }}
                         disabled={!podeCompartilhar || busy !== null}>
                   <Icon name="chat" size={22} />
-                  <span>{!pronto ? "Preparando arquivos…" : "Compartilhar por WhatsApp"}</span>
+                  <span>{!pronto ? (etapaMapas || "Preparando arquivos…") : "Compartilhar por WhatsApp"}</span>
                 </button>
               ) : (
                 <div className="wa-steps" role="group" aria-label="Compartilhar por WhatsApp">
@@ -1299,7 +1333,7 @@ function TripView({ tripId, profile, features, onBack, onTripsChanged, push }) {
       )}
       {sheet === "export" && (
         <ExportSheet trip={trip} receipts={receipts} profile={profile} features={features} push={push}
-                     onClose={() => setSheet(null)} />
+                     onClose={() => setSheet(null)} onReceiptsChanged={setReceipts} />
       )}
       {sheet === "delete" && (
         <Confirm text={`Excluir a viagem “${trip.projeto}” e seus ${receipts.length} cupons? Não dá para desfazer.`}

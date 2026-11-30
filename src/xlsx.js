@@ -280,8 +280,27 @@ export const destinoComParadas = (r) => {
   return p.length ? `${r.destino || ""} (via ${p.join("; ")})` : (r?.destino || "");
 };
 
-const linhasPara = (texto, larg) => Math.max(1, String(texto || "").split("\n")
-  .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (larg * 1.3))), 0));
+/** Quantas linhas o texto ocupa numa célula com quebra automática, simulando a quebra por
+    palavra (a conta só por letras subestimava e cortava a última linha, como o CEP de um
+    endereço longo). Cabem cerca de 1,25 caractere por unidade de largura da coluna, na fonte 10. */
+const linhasPara = (texto, larg) => {
+  const cabe = Math.max(4, Math.floor(larg * 1.25));
+  let total = 0;
+  for (const paragrafo of String(texto || "").split("\n")) {
+    let linhas = 1, atual = 0;
+    for (const palavra of paragrafo.split(/\s+/).filter(Boolean)) {
+      const n = palavra.length;
+      if (n > cabe) {                         // palavra maior que a linha: quebra no meio
+        linhas += (atual ? 1 : 0) + Math.ceil(n / cabe) - 1;
+        atual = n % cabe || cabe;
+      } else if (!atual) atual = n;
+      else if (atual + 1 + n <= cabe) atual += 1 + n;
+      else { linhas++; atual = n; }
+    }
+    total += linhas;
+  }
+  return Math.max(1, total);
+};
 
 function buildMain(profile, trip, receipts) {
   const ws = new Sheet("RELATÓRIO DESPESAS");
