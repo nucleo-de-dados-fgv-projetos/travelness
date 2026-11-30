@@ -42,7 +42,7 @@ const san = (s) => String(s ?? "")
  * viaja junto. Quem recebe abre no Adobe Acrobat Reader (computador): o painel "Anexos" já abre
  * sozinho e há um clipe clicável na capa. Celular e navegador costumam não mostrar o anexo.
  */
-export async function buildPdf(profile, trip, receipts, images, anexo = null) {
+export async function buildPdf(profile, trip, receipts, images, anexo = null, rotas = null) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -197,6 +197,45 @@ export async function buildPdf(profile, trip, receipts, images, anexo = null) {
         text(p, t, (W - width(t, font, 11)) / 2, H / 2, { size: 11, color: MUTED });
       }
       const foot = `Travelness · comprovante ${i + 1}/${receipts.length}`;
+      text(p, foot, W - M - width(foot, font, 7.5), mm(8), { size: 7.5, color: MUTED });
+    }
+
+    /* Combustível: o comprovante da rota (mapa gerado pelo app ou print anexado) vem logo
+       depois do cupom, numa página própria, com o trecho e os km. */
+    const rota = rotas?.get(r.id);
+    if (rota) {
+      const p = doc.addPage(A4);
+      p.drawRectangle({ x: 0, y: H - mm(22), width: W, height: mm(22), color: NAVY });
+      text(p, `#${i + 1} · ${CAT_LABEL[r.categoria] || ""} · ${fmtDate(r.data)} · rota`,
+        M, H - mm(10), { size: 12, f: bold, color: WHITE });
+      const trecho = [r.origem, r.destino].some(Boolean) ? `${r.origem || "?"} -> ${r.destino || "?"}` : "";
+      const km = r.km != null && r.km !== "" ? `${String(r.km).replace(".", ",")} km` : "";
+      const sub = [trecho, km].filter(Boolean).join(" · ");
+      text(p, clip(sub, font, 9, W - 2 * M), M, H - mm(17), { size: 9, color: WHITE });
+
+      const nota = r.rota_fonte === "mapa"
+        ? "Mapa gerado pelo Travelness a partir da origem e do destino: OpenStreetMap; rota de carro calculada pelo OSRM."
+        : "Print da rota anexado por quem prestou contas.";
+      const linhas = [r.rota_info, nota].filter(Boolean);
+      try {
+        const bytes = new Uint8Array(await rota.arrayBuffer());
+        const img = bytes[0] === 0x89 ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+        const maxw = W - 2 * M;
+        const maxh = H - mm(22) - 2 * M - mm(14);
+        const s = Math.min(maxw / img.width, maxh / img.height);
+        const dw = img.width * s, dh = img.height * s;
+        const topo = H - mm(22) - M;
+        p.drawImage(img, { x: (W - dw) / 2, y: topo - dh, width: dw, height: dh });
+        p.drawRectangle({ x: (W - dw) / 2, y: topo - dh, width: dw, height: dh, borderColor: LINE, borderWidth: 0.7 });
+        let y = topo - dh - mm(6);
+        for (const l of linhas) {
+          text(p, clip(l, font, 9, maxw), (W - dw) / 2, y, { size: 9, color: MUTED });
+          y -= mm(5);
+        }
+      } catch {
+        text(p, "Imagem da rota não pôde ser incluída", M, H / 2, { size: 10, color: MUTED });
+      }
+      const foot = `Travelness · comprovante ${i + 1}/${receipts.length} · rota`;
       text(p, foot, W - M - width(foot, font, 7.5), mm(8), { size: 7.5, color: MUTED });
     }
   }

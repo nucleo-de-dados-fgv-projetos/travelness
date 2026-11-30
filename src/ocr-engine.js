@@ -192,6 +192,16 @@ async function recognizeLocal(canvas, onProgress) {
   return paddle && melhorLeitura(tess.fields, paddle.fields) > 0 ? paddle : tess;
 }
 
+/** Só o texto de uma imagem qualquer (o print de uma rota, por exemplo), pelo PaddleOCR do
+    aparelho. Sem a etapa de interpretar cupom e sem cair para o Tesseract. */
+export async function lerTextoImagem(file, onProgress) {
+  const src = await decode(file);
+  const canvas = draw(src, PADDLE_MAX);
+  src.close?.();
+  const r = await paddleOcr(canvas, BASE, onProgress);
+  return r.text || "";
+}
+
 async function recognizeTesseract(canvas, onProgress) {
   const worker = await getWorker(onProgress);
   const prepped = prepForOcr(canvas);

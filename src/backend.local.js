@@ -2,7 +2,8 @@
    entra só como acelerador do OCR e como carteiro do e-mail — ambos opcionais. */
 
 import * as store from "./store.js";
-import { readReceipt, pingServer, warmUpOcr } from "./ocr-engine.js";
+import { readReceipt, pingServer, warmUpOcr, lerTextoImagem } from "./ocr-engine.js";
+import { kmDeRota } from "./rota.js";
 import { buildXlsx, baseFilename } from "./xlsx.js";
 import { buildPdf } from "./pdf.js";
 
@@ -87,6 +88,25 @@ export const backend = {
     return url;
   },
 
+  /* Comprovante da rota (combustível): mapa gerado pelo app (OpenStreetMap) ou print anexado. */
+  setRota: (id, blob, meta) => store.setRota(id, blob, meta),
+  /** Km lidos do print da rota; null se não achar ou se a leitura passar de 45 s (na primeira
+      vez o aparelho ainda baixa o leitor de texto). */
+  kmDoPrint(blob) {
+    const limite = new Promise((ok) => setTimeout(() => ok(null), 45000));
+    return Promise.race([lerTextoImagem(blob).then(kmDeRota).catch(() => null), limite]);
+  },
+  removeRota: (id) => store.removeRota(id),
+  async loadRota(receipt) {
+    if (!receipt?.rota_key) return null;
+    if (urlCache.has(receipt.rota_key)) return urlCache.get(receipt.rota_key);
+    const blob = await store.getImage(receipt.rota_key);
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    urlCache.set(receipt.rota_key, url);
+    return url;
+  },
+
   async buildExport(tripId, kind) {
     const { profile, trip, receipts } = await bundle(tripId);
     if (kind === "xlsx") {
@@ -106,6 +126,12 @@ export const backend = {
       }
       if (paginas.length) images.set(r.id, paginas);
     }
+    const rotas = new Map();                         // imagem da rota, depois do cupom de combustível
+    for (const r of receipts) {
+      if (!r.rota_key) continue;
+      const b = await store.getImage(r.rota_key);
+      if (b) rotas.set(r.id, b);
+    }
     // a planilha Excel vai dentro do PDF: o PDF passa pelo menu de compartilhar, o .xlsx não
     const anexo = {
       bytes: await buildXlsx(profile, trip, receipts, "uint8array"),
@@ -113,7 +139,7 @@ export const backend = {
       desc: "Planilha de prestação de contas (Excel, modelo FGV)",
     };
     return {
-      blob: await buildPdf(profile, trip, receipts, images, anexo),
+      blob: await buildPdf(profile, trip, receipts, images, anexo, rotas),
       filename: baseFilename(trip, receipts, "pdf"),
       type: "application/pdf",
     };

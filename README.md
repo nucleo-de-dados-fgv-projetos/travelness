@@ -96,6 +96,29 @@ de valor ÷ litros, então o reembolso é o valor do cupom. A aba **Cupons (dado
 continua com todos os campos lidos. O CSV e o HTML do compartilhamento saem do mesmo layout
 (`src/xlsx.js`: `buildMain`, `buildCsvLayout`, `buildHtmlLayout`).
 
+## Comprovante da rota (combustível)
+
+No cupom de combustível, abaixo da origem e do destino, há o bloco **Comprovante da rota**:
+
+- **Gerar mapa da rota**: busca a origem e o destino no mapa, traça a rota de carro e desenha a
+  imagem (mapa, pontos A e B, nomes, km e tempo). Os **km rodados** são preenchidos com a distância
+  da rota, se o campo estiver vazio; se você já tiver digitado outro valor, ele é mantido. Precisa de
+  internet. Usa serviços gratuitos do OpenStreetMap, sem chave: Nominatim para os endereços (no máximo
+  uma busca por segundo), OSRM para a rota (com o servidor da FOSSGIS de reserva) e os blocos do mapa
+  do OpenStreetMap, com a atribuição na imagem. São para uso leve; se o volume crescer muito, troque
+  por um serviço pago em `src/rota.js`.
+- **Anexar print**: alternativa, por exemplo para quem prefere o Google Maps. O link "Abra a rota" abre
+  a mesma rota no Google Maps (no celular, no app); tire um print e anexe. A imagem é reduzida e vira
+  JPEG; se o campo **Km rodados** estiver vazio, o leitor de texto do app (o mesmo dos cupons) procura os
+  km no print, como em "1 h 15 min (95,7 km)", e preenche o campo para você conferir.
+
+A imagem é gravada na hora, junto do cupom, e vai para o **PDF numa página própria, logo depois do
+cupom**, com o trecho, os km e de onde veio (mapa gerado ou print). "Remover" apaga a imagem.
+Só existe no app do GitHub Pages; a versão com servidor Flask não mostra o bloco.
+
+Por que não o mapa do Google gerado pelo app: exigiria uma chave paga da Google Maps Platform (projeto
+no Google Cloud com conta de faturamento), e os termos do Google limitam guardar as imagens do mapa.
+
 ## Compartilhar e enviar
 
 Exportar tem dois botões que abrem o menu do aparelho: **Enviar por e-mail** (Gmail, Outlook…) e

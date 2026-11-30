@@ -168,6 +168,9 @@ const RECEIPT_DEFAULTS = {
   image_key: "", image_hash: "", ocr_text: "", confianca: 0, revisar: 1,
   paginas: 1,  // PDF de recibo costuma ter mais de uma; guardamos todas
   fonte: "",   // "texto do PDF" | "servidor" | "aparelho" | "" (manual)
+  // comprovante da rota (combustível): imagem no store "images", de onde veio e o resumo
+  rota_key: "", rota_fonte: "",   // "mapa" (gerado pelo app, OpenStreetMap) | "print" (anexado)
+  rota_info: "",                  // "Avenida Paulista, 1000 · São Paulo/SP → Campinas/SP · 92,4 km · 1 h 18 min"
 };
 const CATEGORIAS = ["alimentacao", "combustivel", "transporte", "estacionamento", "outros"];
 
@@ -231,11 +234,42 @@ export async function updateReceipt(id, data) {
   });
 }
 
-/** Apaga a miniatura e todas as páginas de um cupom. */
+/** Apaga a miniatura, todas as páginas e a imagem da rota de um cupom. */
 function apagaImagens(store, r) {
+  if (r?.rota_key) store.delete(r.rota_key);
   if (!r?.image_key) return;
   store.delete(`thumb_${r.image_key}`);
   for (let n = 1; n <= (r.paginas || 1); n++) store.delete(pageKey(r.image_key, n));
+}
+
+/** Grava (ou troca) a imagem da rota do cupom. meta: { fonte, info, km }. km só vai junto
+    quando a tela decidiu preenchê-lo com a distância da rota. */
+export async function setRota(id, blob, { fonte = "", info = "", km } = {}) {
+  return tx(["receipts", "images"], "readwrite", async (t) => {
+    const s = t.objectStore("receipts");
+    const imgs = t.objectStore("images");
+    const cur = await wrap(s.get(id));
+    if (!cur) throw new Error("Cupom não encontrado.");
+    if (cur.rota_key) imgs.delete(cur.rota_key);
+    const key = `rota_${id}_${Date.now()}`;
+    imgs.put(blob, key);
+    const next = { ...cur, rota_key: key, rota_fonte: fonte, rota_info: info, updated_at: new Date().toISOString() };
+    if (km != null && Number.isFinite(+km)) next.km = +km;
+    await wrap(s.put(next));
+    return next;
+  });
+}
+
+export async function removeRota(id) {
+  return tx(["receipts", "images"], "readwrite", async (t) => {
+    const s = t.objectStore("receipts");
+    const cur = await wrap(s.get(id));
+    if (!cur) throw new Error("Cupom não encontrado.");
+    if (cur.rota_key) t.objectStore("images").delete(cur.rota_key);
+    const next = { ...cur, rota_key: "", rota_fonte: "", rota_info: "", updated_at: new Date().toISOString() };
+    await wrap(s.put(next));
+    return next;
+  });
 }
 
 export async function deleteReceipt(id) {

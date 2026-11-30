@@ -7,6 +7,7 @@ import { backend } from "./backend.js";
 import { LOGO, LOGO_ALT } from "./logo.js";
 import { buildCsvLayout, buildHtmlLayout } from "./xlsx.js";
 import { buildMessage, loadTemplate, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
+import { gerarMapaRota, reduzImagem, linkGoogleMaps, fmtKm, fmtDuracao } from "./rota.js";
 
 /* ------------------------------------------------------------------ util */
 const CATS = [
@@ -94,6 +95,8 @@ const PATHS = {
   parking: "M4 4h16v16H4zM9.5 16V8h3a2.5 2.5 0 0 1 0 5h-3",
   gear: "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 13a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-3-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-3l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.9-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 3 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
   cloud: "M7 18a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6-1.3A3.8 3.8 0 0 1 18 18z",
+  map: "M9 4 3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20",
+  clip: "M20.5 11.5 12 20a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.7a1.7 1.7 0 0 1-2.4-2.4L15 7.6",
 };
 const Icon = ({ name, size = 20, style }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor"
@@ -397,7 +400,7 @@ function motivosDeRevisao(r) {
   return m;
 }
 
-function ReceiptSheet({ receipt, onSaved, onDelete, onClose, push, review }) {
+function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, review }) {
   const [f, setF] = useState({
     ...receipt,
     valor: receipt.valor ? String(receipt.valor).replace(".", ",") : "",
@@ -411,6 +414,74 @@ function ReceiptSheet({ receipt, onSaved, onDelete, onClose, push, review }) {
   const [confirm, setConfirm] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const hasImage = !!(receipt.image_key || receipt.image_path);
+
+  /* Comprovante da rota (combustível): mapa gerado a partir da origem e do destino
+     (OpenStreetMap), ou print anexado (do Google Maps, por exemplo), do qual o app lê os km.
+     A imagem é gravada na hora, como um anexo; os demais campos seguem para o "Salvar". */
+  const podeRota = typeof backend.setRota === "function";
+  const [rotaUrl, setRotaUrl] = useState(null);
+  const [rotaBusy, setRotaBusy] = useState("");        // "" | texto da etapa em andamento
+  const printRef = useRef(null);
+  const temTrecho = !!(f.origem?.trim() && f.destino?.trim());
+  useEffect(() => {
+    let vivo = true;
+    if (!f.rota_key || !podeRota) { setRotaUrl(null); return undefined; }
+    backend.loadRota(f).then((u) => { if (vivo) setRotaUrl(u); });
+    return () => { vivo = false; };
+  }, [f.rota_key]);
+
+  function aplicaRota(novo, km) {
+    setF((x) => ({ ...x, rota_key: novo.rota_key, rota_fonte: novo.rota_fonte, rota_info: novo.rota_info,
+                   ...(km != null ? { km } : {}) }));
+    onChanged?.(novo);
+  }
+
+  const kmVazio = () => f.km === "" || f.km == null;
+
+  async function gerarMapa() {
+    if (!temTrecho) return push("Preencha a origem e o destino da viagem de carro.", "err");
+    setRotaBusy("Buscando os endereços…");
+    try {
+      const r = await gerarMapaRota(f.origem, f.destino, setRotaBusy);
+      const kmRota = Math.round(r.km * 10) / 10;
+      const kmAtual = kmVazio() ? null : parseMoneyInput(f.km);
+      const preenche = !kmAtual || Math.abs(kmAtual - kmRota) < 0.05;
+      const info = `${r.a.nome} → ${r.b.nome} · ${fmtKm(r.km)} km · ${fmtDuracao(r.min)}`;
+      const novo = await backend.setRota(receipt.id, r.blob, { fonte: "mapa", info, km: preenche ? kmRota : undefined });
+      aplicaRota(novo, preenche ? fmtKm(kmRota) : undefined);
+      push(preenche
+        ? `Rota de ${fmtKm(r.km)} km. Km rodados preenchido.`
+        : `A rota deu ${fmtKm(r.km)} km; mantive os ${f.km} km que você digitou.`, "ok");
+    } catch (e) { push(e.message, "err"); } finally { setRotaBusy(""); }
+  }
+
+  async function anexarPrint(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setRotaBusy("Anexando o print…");
+    try {
+      const blob = await reduzImagem(file);
+      const vazio = kmVazio();
+      let kmLido = null;
+      if (vazio && typeof backend.kmDoPrint === "function") {
+        setRotaBusy("Lendo os km do print…");
+        kmLido = await backend.kmDoPrint(blob);
+      }
+      const trecho = f.origem || f.destino ? `${f.origem || "?"} → ${f.destino || "?"}` : "";
+      const info = [trecho, kmLido ? `${fmtKm(kmLido)} km lidos do print` : ""].filter(Boolean).join(" · ");
+      const novo = await backend.setRota(receipt.id, blob, { fonte: "print", info, km: kmLido ?? undefined });
+      aplicaRota(novo, kmLido ? fmtKm(kmLido) : undefined);
+      push(kmLido ? `Print anexado. Li ${fmtKm(kmLido)} km no print: confira o campo Km rodados.`
+        : vazio ? "Print anexado. Não achei os km no print: preencha o campo Km rodados."
+        : "Print da rota anexado.", "ok");
+    } catch (err) { push(err.message, "err"); } finally { setRotaBusy(""); }
+  }
+
+  async function removerRota() {
+    try { aplicaRota(await backend.removeRota(receipt.id)); }
+    catch (e) { push(e.message, "err"); }
+  }
 
   async function save() {
     const valor = parseMoneyInput(f.valor);
@@ -520,6 +591,42 @@ function ReceiptSheet({ receipt, onSaved, onDelete, onClose, push, review }) {
             <input value={f.destino || ""} onChange={set("destino")}
                    placeholder={f.categoria === "combustivel" ? "Cidade ou local de chegada" : ""} />
           </Field>
+        </div>
+      )}
+      {f.categoria === "combustivel" && podeRota && (
+        <div className="rota">
+          <div className="rota-head"><Icon name="map" size={18} /> Comprovante da rota</div>
+          {f.rota_key && (
+            <>
+              {rotaUrl
+                ? <img src={rotaUrl} alt="Rota da viagem de carro" onClick={() => setZoom(rotaUrl)} />
+                : <div className="rota-vazia">Carregando a imagem…</div>}
+              <div className="rota-info">
+                <span>{f.rota_fonte === "mapa" ? "Mapa gerado pelo app" : "Print anexado"}
+                  {f.rota_info ? ` · ${f.rota_info}` : ""}</span>
+                <button className="link" onClick={removerRota} disabled={!!rotaBusy}>Remover</button>
+              </div>
+            </>
+          )}
+          <div className="btn-row">
+            <button className="btn sm" onClick={gerarMapa} disabled={!!rotaBusy}>
+              <Icon name="map" size={16} />
+              {rotaBusy && !/print/.test(rotaBusy) ? rotaBusy : f.rota_key ? "Gerar mapa de novo" : "Gerar mapa da rota"}
+            </button>
+            <button className="btn sm" onClick={() => printRef.current?.click()} disabled={!!rotaBusy}>
+              <Icon name="clip" size={16} />
+              {/print/.test(rotaBusy) ? rotaBusy : f.rota_key ? "Trocar por print" : "Anexar print"}
+            </button>
+          </div>
+          <input ref={printRef} type="file" accept="image/*" hidden onChange={anexarPrint} />
+          <p className="hint">
+            O mapa usa a origem e o destino acima (OpenStreetMap) e preenche os km; precisa de internet.
+            Prefere o Google Maps?{" "}
+            {temTrecho
+              ? <a href={linkGoogleMaps(f.origem, f.destino)} target="_blank" rel="noopener noreferrer">Abra a rota</a>
+              : "Abra a rota"}, tire um print e anexe: o app lê os km do print. A imagem vai para o PDF,
+            logo depois do cupom.
+          </p>
         </div>
       )}
       {f.categoria === "combustivel" && (
@@ -1134,6 +1241,7 @@ function TripView({ tripId, profile, features, onBack, onTripsChanged, push }) {
            o estado do cupom anterior e gravaria os valores dele no próximo. */
         <ReceiptSheet key={editing.id}
                       receipt={editing} push={push} onSaved={onReceiptSaved} onDelete={removeReceipt}
+                      onChanged={(r) => setReceipts((rs) => rs.map((x) => (x.id === r.id ? { ...x, ...r } : x)))}
                       onClose={fecharRevisao}
                       review={reviewTotal > 0
                         ? { idx: reviewTotal - reviewIds.length + 1, total: reviewTotal }
