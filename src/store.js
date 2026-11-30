@@ -165,6 +165,7 @@ export async function deleteTrip(id) {
 const RECEIPT_DEFAULTS = {
   categoria: "outros", data: "", valor: 0, estabelecimento: "", cnpj: "", chave_acesso: "",
   descricao: "", origem: "", destino: "", litros: null, km: null,
+  paradas: [],  // combustível: endereços entre a origem e o destino, na ordem do caminho
   image_key: "", image_hash: "", ocr_text: "", confianca: 0, revisar: 1,
   paginas: 1,  // PDF de recibo costuma ter mais de uma; guardamos todas
   fonte: "",   // "texto do PDF" | "servidor" | "aparelho" | "" (manual)
@@ -183,6 +184,7 @@ function cleanReceipt(data) {
     else if (k === "litros" || k === "km") v[k] = raw === "" || raw == null ? null : Number(raw);
     else if (k === "revisar") v[k] = raw ? 1 : 0;
     else if (k === "categoria") v[k] = CATEGORIAS.includes(raw) ? raw : "outros";
+    else if (k === "paradas") v[k] = Array.isArray(raw) ? raw.map((p) => String(p ?? "").trim()).filter(Boolean) : [];
     else v[k] = String(raw ?? "").trim();
   }
   return v;

@@ -7,7 +7,7 @@ import { backend } from "./backend.js";
 import { LOGO, LOGO_ALT } from "./logo.js";
 import { buildCsvLayout, buildHtmlLayout } from "./xlsx.js";
 import { buildMessage, loadTemplate, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
-import { gerarMapaRota, reduzImagem, linkGoogleMaps, fmtKm, fmtDuracao } from "./rota.js";
+import { gerarMapaRota, reduzImagem, linkGoogleMaps, enderecoDoPosto, fmtKm, fmtDuracao, letra } from "./rota.js";
 
 /* ------------------------------------------------------------------ util */
 const CATS = [
@@ -406,6 +406,7 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
     valor: receipt.valor ? String(receipt.valor).replace(".", ",") : "",
     litros: receipt.litros ?? "",
     km: receipt.km ?? "",
+    paradas: Array.isArray(receipt.paradas) ? receipt.paradas : [],
   });
   const [saving, setSaving] = useState(false);
   const [zoom, setZoom] = useState(null);
@@ -438,21 +439,43 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
 
   const kmVazio = () => f.km === "" || f.km == null;
 
+  const paradas = f.paradas || [];
+  const setParada = (i, v) => setF((x) => ({ ...x, paradas: x.paradas.map((p, j) => (j === i ? v : p)) }));
+  const addParada = () => setF((x) => ({ ...x, paradas: [...(x.paradas || []), ""] }));
+  const removeParada = (i) => setF((x) => ({ ...x, paradas: x.paradas.filter((_, j) => j !== i) }));
+
   async function gerarMapa() {
     if (!temTrecho) return push("Preencha a origem e o destino da viagem de carro.", "err");
     setRotaBusy("Buscando os endereços…");
     try {
-      const r = await gerarMapaRota(f.origem, f.destino, setRotaBusy);
+      const r = await gerarMapaRota([f.origem, ...paradas, f.destino], setRotaBusy);
       const kmRota = Math.round(r.km * 10) / 10;
       const kmAtual = kmVazio() ? null : parseMoneyInput(f.km);
       const preenche = !kmAtual || Math.abs(kmAtual - kmRota) < 0.05;
-      const info = `${r.a.nome} → ${r.b.nome} · ${fmtKm(r.km)} km · ${fmtDuracao(r.min)}`;
+      const nomes = r.pontos.map((p) => p.nome + (p.aproximado ? " (aprox.)" : "")).join(" → ");
+      const info = `${nomes} · ${fmtKm(r.km)} km · ${fmtDuracao(r.min)}`;
       const novo = await backend.setRota(receipt.id, r.blob, { fonte: "mapa", info, km: preenche ? kmRota : undefined });
       aplicaRota(novo, preenche ? fmtKm(kmRota) : undefined);
-      push(preenche
+      const aviso = r.aproximados.length
+        ? ` Não achei o endereço exato de “${r.aproximados.join("”, “")}”: usei o centro da cidade. Confira o mapa.`
+        : "";
+      push((preenche
         ? `Rota de ${fmtKm(r.km)} km. Km rodados preenchido.`
-        : `A rota deu ${fmtKm(r.km)} km; mantive os ${f.km} km que você digitou.`, "ok");
+        : `A rota deu ${fmtKm(r.km)} km; mantive os ${f.km} km que você digitou.`) + aviso, r.aproximados.length ? "err" : "ok");
     } catch (e) { push(e.message, "err"); } finally { setRotaBusy(""); }
+  }
+
+  /* Endereço do posto na origem: pelo CNPJ da nota (dados da Receita) ou, sem CNPJ, pelo
+     cabeçalho do texto lido da nota. */
+  const [buscandoPosto, setBuscandoPosto] = useState(false);
+  async function usarEnderecoDoPosto() {
+    setBuscandoPosto(true);
+    try {
+      const e = await enderecoDoPosto({ ...receipt, ...f });
+      if (!e) return push("Não achei o endereço do posto na nota. Digite a origem.", "err");
+      setF((x) => ({ ...x, origem: e.endereco }));
+      push(`Origem: ${e.endereco}${e.fonte === "cnpj" ? " (pelo CNPJ da nota)" : " (lido da nota; confira)"}.`, "ok");
+    } catch (err) { push(err.message, "err"); } finally { setBuscandoPosto(false); }
   }
 
   async function anexarPrint(e) {
@@ -468,7 +491,7 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
         setRotaBusy("Lendo os km do print…");
         kmLido = await backend.kmDoPrint(blob);
       }
-      const trecho = f.origem || f.destino ? `${f.origem || "?"} → ${f.destino || "?"}` : "";
+      const trecho = f.origem || f.destino ? [f.origem || "?", ...paradas.filter((p) => p.trim()), f.destino || "?"].join(" → ") : "";
       const info = [trecho, kmLido ? `${fmtKm(kmLido)} km lidos do print` : ""].filter(Boolean).join(" · ");
       const novo = await backend.setRota(receipt.id, blob, { fonte: "print", info, km: kmLido ?? undefined });
       aplicaRota(novo, kmLido ? fmtKm(kmLido) : undefined);
@@ -493,6 +516,7 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
         ...f, valor,
         litros: f.litros === "" ? null : parseMoneyInput(f.litros),
         km: f.km === "" ? null : parseMoneyInput(f.km),
+        paradas: (f.paradas || []).map((p) => p.trim()).filter(Boolean),
       };
       // quem fecha (ou avança para o próximo da fila) é o pai
       onSaved(await api(`/api/receipts/${receipt.id}`, { method: "PUT", body }));
@@ -580,16 +604,38 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
         <input value={f.descricao || ""} onChange={set("descricao")}
                placeholder={f.categoria === "alimentacao" ? "Almoço" : "Descrição da despesa"} />
       </Field>
-      {(f.categoria === "transporte" || f.categoria === "combustivel") && (
-        /* combustível: o trecho percorrido com o carro, que vai para a seção (B) da planilha */
+      {f.categoria === "transporte" && (
         <div className="row stack-sm">
-          <Field label="Origem">
-            <input value={f.origem || ""} onChange={set("origem")}
-                   placeholder={f.categoria === "combustivel" ? "Cidade ou local de saída" : ""} />
+          <Field label="Origem"><input value={f.origem || ""} onChange={set("origem")} /></Field>
+          <Field label="Destino"><input value={f.destino || ""} onChange={set("destino")} /></Field>
+        </div>
+      )}
+      {f.categoria === "combustivel" && (
+        /* o trecho percorrido com o carro, que vai para a seção (B) da planilha; as paradas
+           entram no destino ("via …") e no mapa da rota */
+        <div className="trecho">
+          <Field label={`Origem${paradas.length ? " (A)" : ""}`}>
+            <input value={f.origem || ""} onChange={set("origem")} placeholder="Endereço, cidade ou local de saída" />
+            {podeRota && (
+              <button className="link azul" onClick={usarEnderecoDoPosto} disabled={buscandoPosto}>
+                <Icon name="fuel" size={14} /> {buscandoPosto ? "Buscando o endereço do posto…" : "Usar o endereço do posto (da nota)"}
+              </button>
+            )}
           </Field>
-          <Field label="Destino">
-            <input value={f.destino || ""} onChange={set("destino")}
-                   placeholder={f.categoria === "combustivel" ? "Cidade ou local de chegada" : ""} />
+          {paradas.map((p, i) => (
+            <Field key={i} label={`Parada ${i + 1} (${letra(i + 1)})`}>
+              <div className="parada">
+                <input value={p} onChange={(e) => setParada(i, e.target.value)} placeholder="Endereço ou cidade da parada" />
+                <button className="iconbtn" onClick={() => removeParada(i)} aria-label={`Remover a parada ${i + 1}`}>
+                  <Icon name="close" size={18} />
+                </button>
+              </div>
+            </Field>
+          ))}
+          <button className="btn sm add-parada" onClick={addParada}><Icon name="plus" size={16} /> Adicionar parada</button>
+          <Field label={`Destino${paradas.length ? ` (${letra(paradas.length + 1)})` : ""}`}
+                 hint="Ida e volta: ponha o destino como parada e repita a origem aqui.">
+            <input value={f.destino || ""} onChange={set("destino")} placeholder="Endereço, cidade ou local de chegada" />
           </Field>
         </div>
       )}
@@ -620,10 +666,10 @@ function ReceiptSheet({ receipt, onSaved, onChanged, onDelete, onClose, push, re
           </div>
           <input ref={printRef} type="file" accept="image/*" hidden onChange={anexarPrint} />
           <p className="hint">
-            O mapa usa a origem e o destino acima (OpenStreetMap) e preenche os km; precisa de internet.
+            O mapa usa a origem, as paradas e o destino acima (OpenStreetMap) e preenche os km; precisa de internet.
             Prefere o Google Maps?{" "}
             {temTrecho
-              ? <a href={linkGoogleMaps(f.origem, f.destino)} target="_blank" rel="noopener noreferrer">Abra a rota</a>
+              ? <a href={linkGoogleMaps(f.origem, f.destino, paradas)} target="_blank" rel="noopener noreferrer">Abra a rota</a>
               : "Abra a rota"}, tire um print e anexe: o app lê os km do print. A imagem vai para o PDF,
             logo depois do cupom.
           </p>

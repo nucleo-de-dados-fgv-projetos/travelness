@@ -274,6 +274,12 @@ export function baseFilename(trip, receipts, ext) {
 
 /** Linhas que um texto ocupa numa largura (em caracteres de coluna), para a altura da linha:
     o Excel não ajusta sozinho a altura de células mescladas. */
+/** Destino com as paradas do caminho (combustível): "Campinas, SP (via Jundiaí, SP; Valinhos)". */
+export const destinoComParadas = (r) => {
+  const p = (Array.isArray(r?.paradas) ? r.paradas : []).filter(Boolean);
+  return p.length ? `${r.destino || ""} (via ${p.join("; ")})` : (r?.destino || "");
+};
+
 const linhasPara = (texto, larg) => Math.max(1, String(texto || "").split("\n")
   .reduce((n, l) => n + Math.max(1, Math.ceil(l.length / (larg * 1.3))), 0));
 
@@ -379,8 +385,8 @@ function buildMain(profile, trip, receipts) {
     const litros = consumo == null ? 0 : (typeof consumo === "number" ? consumo : consumo.v);
     put(`A${r}`, x ? { date: x.data } : null, { ...verde, h: "center", fmt: "date" });
     put(`B${r}`, x ? (x.origem || "") : null, { ...verde, wrap: 1, v: "top" });
-    put(`C${r}`, x ? (x.destino || "") : null, { ...verde, wrap: 1, v: "top" });
-    const nTrecho = x ? Math.max(linhasPara(x.origem, 18.4), linhasPara(x.destino, 11.7)) : 1;
+    put(`C${r}`, x ? destinoComParadas(x) : null, { ...verde, wrap: 1, v: "top" });
+    const nTrecho = x ? Math.max(linhasPara(x.origem, 18.4), linhasPara(destinoComParadas(x), 11.7)) : 1;
     if (nTrecho > 1) ws.heights.set(r, 13 * nTrecho);
     put(`D${r}`, x && x.km != null ? Number(x.km) : null, { ...verde, h: "center", fmt: "dec2" });
     put(`E${r}:G${r}`, consumo, { h: "center", fmt: "dec2" });
@@ -502,7 +508,7 @@ function buildData(receipts) {
     ws.str(`E${row}`, r.cnpj, S.base);
     ws.str(`F${row}`, r.descricao, S.base);
     ws.str(`G${row}`, r.origem, S.base);
-    ws.str(`H${row}`, r.destino, S.base);
+    ws.str(`H${row}`, destinoComParadas(r), S.base);
     if (r.litros != null) ws.num(`I${row}`, r.litros, S.base);
     if (r.km != null) ws.num(`J${row}`, r.km, S.base);
     ws.money(`K${row}`, r.valor, S.dMoney);

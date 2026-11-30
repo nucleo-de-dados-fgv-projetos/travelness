@@ -148,7 +148,7 @@ export async function buildPdf(profile, trip, receipts, images, anexo = null, ro
     if (y < (page === capa ? RODAPE_CAPA : mm(20))) { page = doc.addPage(A4); y = header(page, H - mm(20)); }
     let desc = r.descricao || r.estabelecimento || "";
     if ((r.categoria === "transporte" || r.categoria === "combustivel") && (r.origem || r.destino)) {
-      desc = `${desc}: ${r.origem} -> ${r.destino}`;
+      desc = `${desc}: ${[r.origem, ...(r.paradas || []), r.destino].filter(Boolean).join(" -> ")}`;
     }
     text(page, String(i + 1), cols[0], y, { size: 9.5 });
     text(page, fmtDate(r.data), cols[1], y, { size: 9.5 });
@@ -208,7 +208,8 @@ export async function buildPdf(profile, trip, receipts, images, anexo = null, ro
       p.drawRectangle({ x: 0, y: H - mm(22), width: W, height: mm(22), color: NAVY });
       text(p, `#${i + 1} · ${CAT_LABEL[r.categoria] || ""} · ${fmtDate(r.data)} · rota`,
         M, H - mm(10), { size: 12, f: bold, color: WHITE });
-      const trecho = [r.origem, r.destino].some(Boolean) ? `${r.origem || "?"} -> ${r.destino || "?"}` : "";
+      const trecho = [r.origem, r.destino].some(Boolean)
+        ? [r.origem || "?", ...(r.paradas || []), r.destino || "?"].join(" -> ") : "";
       const km = r.km != null && r.km !== "" ? `${String(r.km).replace(".", ",")} km` : "";
       const sub = [trecho, km].filter(Boolean).join(" · ");
       text(p, clip(sub, font, 9, W - 2 * M), M, H - mm(17), { size: 9, color: WHITE });

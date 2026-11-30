@@ -98,23 +98,35 @@ continua com todos os campos lidos. O CSV e o HTML do compartilhamento saem do m
 
 ## Comprovante da rota (combustível)
 
-No cupom de combustível, abaixo da origem e do destino, há o bloco **Comprovante da rota**:
+No cupom de combustível, o trecho tem **origem, paradas e destino**:
 
-- **Gerar mapa da rota**: busca a origem e o destino no mapa, traça a rota de carro e desenha a
-  imagem (mapa, pontos A e B, nomes, km e tempo). Os **km rodados** são preenchidos com a distância
+- **Usar o endereço do posto (da nota)**, abaixo da origem: busca o endereço do posto pelo CNPJ da nota
+  (BrasilAPI, com os dados da Receita Federal) e põe na origem. Sem CNPJ (ou sem resposta), usa o
+  endereço do cabeçalho do texto lido da nota.
+- **Adicionar parada**: quantas precisar, na ordem do caminho (B, C…). Para ida e volta, ponha o destino
+  como parada e repita a origem no destino. Na planilha, as paradas entram no destino, como
+  "Campinas, SP (via Jundiaí, SP)".
+
+Abaixo, o bloco **Comprovante da rota**:
+
+- **Gerar mapa da rota**: acha cada endereço, traça a rota de carro passando pelas paradas e desenha a
+  imagem (mapa, pontos A, B, C…, nomes, km e tempo). Os **km rodados** são preenchidos com a distância
   da rota, se o campo estiver vazio; se você já tiver digitado outro valor, ele é mantido. Precisa de
-  internet. Usa serviços gratuitos do OpenStreetMap, sem chave: Nominatim para os endereços (no máximo
-  uma busca por segundo), OSRM para a rota (com o servidor da FOSSGIS de reserva) e os blocos do mapa
-  do OpenStreetMap, com a atribuição na imagem. São para uso leve; se o volume crescer muito, troque
-  por um serviço pago em `src/rota.js`.
+  internet. A busca de endereço tenta, nesta ordem: o CEP (AwesomeAPI, que devolve o ponto do CEP), o
+  texto como foi escrito e uma versão simplificada (abreviações por extenso, sem CEP nem bairro) no
+  Nominatim do OpenStreetMap, a busca por rua + cidade + UF, o Photon (tolerante a erros de digitação),
+  só a rua e, por último, o centro da cidade, com aviso de que o ponto é aproximado. A rota sai do OSRM
+  (com o servidor da FOSSGIS de reserva) e o mapa, dos blocos do OpenStreetMap, com a atribuição na
+  imagem. São serviços gratuitos de uso leve; se o volume crescer muito, troque por um serviço pago em
+  `src/rota.js`.
 - **Anexar print**: alternativa, por exemplo para quem prefere o Google Maps. O link "Abra a rota" abre
-  a mesma rota no Google Maps (no celular, no app); tire um print e anexe. A imagem é reduzida e vira
-  JPEG; se o campo **Km rodados** estiver vazio, o leitor de texto do app (o mesmo dos cupons) procura os
-  km no print, como em "1 h 15 min (95,7 km)", e preenche o campo para você conferir.
+  a mesma rota no Google Maps, com as paradas (no celular, no app); tire um print e anexe. Se o campo
+  **Km rodados** estiver vazio, o leitor de texto do app procura os km no print, como em
+  "1 h 15 min (95,7 km)", e preenche o campo para você conferir.
 
 A imagem é gravada na hora, junto do cupom, e vai para o **PDF numa página própria, logo depois do
-cupom**, com o trecho, os km e de onde veio (mapa gerado ou print). "Remover" apaga a imagem.
-Só existe no app do GitHub Pages; a versão com servidor Flask não mostra o bloco.
+cupom**, com o trecho (com as paradas), os km e de onde veio (mapa gerado ou print). "Remover" apaga a
+imagem. Só existe no app do GitHub Pages; a versão com servidor Flask não mostra esses recursos.
 
 Por que não o mapa do Google gerado pelo app: exigiria uma chave paga da Google Maps Platform (projeto
 no Google Cloud com conta de faturamento), e os termos do Google limitam guardar as imagens do mapa.

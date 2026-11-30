@@ -141,6 +141,12 @@ a { color: var(--accent); }
 .field { margin-bottom: 14px; }
 .field > label { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; letter-spacing: .01em; }
 .field .hint { font-size: 12px; color: var(--muted); margin-top: 5px; }
+/* trecho do combustível: origem, paradas e destino */
+.trecho .parada { display: flex; gap: 8px; align-items: center; }
+.trecho .parada input { flex: 1; min-width: 0; }
+.trecho .add-parada { margin: -4px 0 14px; }
+button.link.azul { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center;
+  gap: 5px; margin-top: 8px; font-size: 13px; }
 /* comprovante da rota (combustível): mapa gerado ou print anexado */
 .rota { display: grid; gap: 10px; margin-bottom: 14px; padding: 12px; border-radius: var(--radius-sm);
   border: 1px solid var(--line); background: var(--surface-2); }
