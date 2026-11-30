@@ -1,5 +1,6 @@
-/* Texto do compartilhamento (assunto e mensagem montados a partir da viagem) e a planilha em CSV
-   que o menu de compartilhar do Chrome aceita (ele recusa .xlsx). Tudo roda no aparelho. */
+/* Texto do compartilhamento (assunto e mensagem montados a partir da viagem) e utilidades de entrega.
+   A planilha sai sempre em .xlsx: onde o menu de compartilhar recusa .xlsx (Chrome), ela é baixada.
+   buildCsv fica só por compatibilidade e não é mais usado pela tela de exportar. Tudo roda no aparelho. */
 
 /* ------------------------------------------------------------------ texto */
 export const DEFAULT_SUBJECT = "Prestação de contas – {projeto} – {solicitante}";

@@ -104,6 +104,12 @@ a { color: var(--accent); }
 .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--line)); background: var(--danger-soft); }
 .btn.block { width: 100%; }
 .btn.sm { min-height: 38px; font-size: 14px; padding: 0 14px; }
+/* WhatsApp: botão cheio e grande, para não passar por texto */
+.btn.whats { background: #1a9e55; border-color: #1a9e55; color: #fff; min-height: 58px; padding: 10px 18px;
+  font-size: 16px; font-weight: 700; white-space: normal; text-align: center; line-height: 1.25;
+  box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.share-group { display: grid; gap: 10px; margin-bottom: 14px; }
+.share-group .hint { margin: 0; }
 .btn-row { display: flex; gap: 10px; }
 .btn-row > * { flex: 1; }
 

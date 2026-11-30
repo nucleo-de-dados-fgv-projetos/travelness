@@ -86,18 +86,19 @@ No Gmail use uma **senha de app**, não a senha da conta.
 
 ## Compartilhar e enviar
 
-Exportar → **Compartilhar (WhatsApp, e-mail…)** abre o menu do aparelho com a planilha, o PDF e o
-texto da viagem, tudo junto. Escolha o WhatsApp, o Gmail ou outro app e depois o contato. Os arquivos
-são montados ao abrir a tela, porque o navegador só abre o menu enquanto o toque ainda é recente.
+Exportar tem dois botões que abrem o menu do aparelho com o PDF e o texto da viagem (o mesmo do
+e-mail): **Compartilhar por e-mail…** (Gmail, Outlook…) e **Compartilhar por WhatsApp: PDF, E-mail e
+Planilha**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o menu enquanto o
+toque ainda é recente.
 
-**WhatsApp.** Pelo menu do celular o WhatsApp costuma ficar só com o texto quando recebe texto e
-vários arquivos. O botão **WhatsApp: PDF + texto** manda um arquivo só (o PDF, que já traz capa com
-resumo, totais e índice) com o texto na mesma mensagem. O Outlook recebe tudo pelo botão principal.
+**Planilha.** A planilha sai sempre no formato da prestação de contas (`.xlsx`), nunca em CSV. O Chrome,
+o Edge e o Samsung Internet recusam `.xlsx` no menu de compartilhar ("Permission denied"); nesses
+navegadores o menu leva o PDF e o texto, e a planilha `.xlsx` é salva em Downloads no mesmo toque, com
+um aviso para anexá-la pelo clipe. No Safari e nos navegadores do iPhone ela vai direto pelo menu.
 
-**Planilha no menu.** O Chrome, o Edge e o Samsung Internet só deixam compartilhar PDF, CSV, TXT,
-imagem, áudio e vídeo; `.xlsx` é recusado com "Permission denied". Nesses navegadores o menu leva o
-PDF e a planilha em **CSV** (o Excel abre direto), e a planilha `.xlsx` completa continua em
-*Baixar arquivos*. No Safari e nos navegadores do iPhone o `.xlsx` vai normalmente.
+**WhatsApp.** Com texto e vários arquivos, o WhatsApp do celular costuma ficar só com o texto; por isso o
+botão dele manda um arquivo só (o PDF, que traz capa com resumo, totais e índice) mais o texto, e a
+planilha segue pela regra acima.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a
 conversa com o texto; arraste os arquivos para ela.
@@ -113,7 +114,7 @@ dados estiverem vazios some sozinha. Está em `src/mailkit.js` (`DEFAULT_BODY`).
 ```
 src/                  fontes do front-end (as duas versões saem daqui)
   ui.jsx                interface React
-  mailkit.js            texto do compartilhamento e planilha em CSV
+  mailkit.js            texto do compartilhamento e utilidades de entrega
   backend.server.js     conversa com o Flask
   backend.local.js      IndexedDB + OCR + exportadores, tudo no navegador
   store.js              persistência IndexedDB

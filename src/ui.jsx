@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { createRoot } from "react-dom/client";
 import { backend } from "./backend.js";
 import { LOGO, LOGO_ALT } from "./logo.js";
-import { buildMessage, loadTemplate, buildCsv, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
+import { buildMessage, loadTemplate, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
 
 /* ------------------------------------------------------------------ util */
 const CATS = [
@@ -85,6 +85,7 @@ const PATHS = {
   warn: "M12 9v4m0 3.5h.01M10.3 3.9 2.6 17.3A2 2 0 0 0 4.3 20.3h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   file: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4",
   mail: "M3 7l9 6 9-6M3 6h18v12H3z",
+  chat: "M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1zM8 10h8M8 13h5",
   pencil: "M4 20h4L20 8l-4-4L4 16zM14 6l4 4",
   receipt: "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6M9 16h3",
   pending: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
@@ -568,13 +569,17 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
   }, [canShare, trip.id]);
 
   const pronto = !!(built.xlsx && built.pdf);
-  /* No Chrome o menu recusa .xlsx; a planilha vai como CSV (o Excel abre) e o .xlsx fica em "Baixar". */
+  /* O Chrome (Android e computador), o Edge e o Samsung Internet recusam .xlsx no menu de
+     compartilhar. Nunca trocar por CSV: perde toda a formatação da prestação de contas. Nesses
+     navegadores o menu leva o PDF e o texto, e a planilha .xlsx original é salva no aparelho no
+     mesmo toque, para anexar pelo clipe. Safari e iPhone levam o .xlsx direto pelo menu. */
   const soSimples = compartilhaSoTiposSimples();
-  const csv = useMemo(() => (built.xlsx
-    ? new File([buildCsv({ receipts, catLabels: CAT_LABEL })], built.xlsx.name.replace(/\.xlsx$/i, ".csv"), { type: "text/csv" })
-    : null), [built.xlsx, receipts]);
-  const shareFiles = pronto ? [soSimples ? csv : built.xlsx, built.pdf] : null;
-  const podeCompartilhar = canShare && pronto && canShareFiles(shareFiles);
+  const xlsxNoMenu = pronto && !soSimples && canShareFiles([built.xlsx]);
+  /* WhatsApp: um arquivo + texto é o que ele aceita sem descartar anexos; com o .xlsx liberado
+     (iPhone), vão os dois. */
+  const emailFiles = pronto ? (xlsxNoMenu ? [built.xlsx, built.pdf] : [built.pdf]) : null;
+  const waFiles = pronto ? (xlsxNoMenu ? [built.pdf, built.xlsx] : [built.pdf]) : null;
+  const podeCompartilhar = canShare && pronto && canShareFiles(emailFiles);
   const textoPadrao = useMemo(() => buildMessage({
     template: loadTemplate(), profile, trip, receipts, products: { xlsx: true, pdf: true }, catLabels: CAT_LABEL,
   }), [profile, trip, receipts]);
@@ -588,28 +593,25 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
     } catch (e) { push(e.message, "err"); } finally { setBusy(null); }
   }
 
-  /* Menu de compartilhar (WhatsApp, Gmail, Drive…): planilha, PDF e o texto da viagem, tudo junto. */
-  async function shareBoth() {
-    setBusy("both");
+  /* Abre o menu do aparelho com os arquivos e o texto da viagem. Quando o navegador não deixa o
+     .xlsx passar pelo menu, a planilha original é baixada no mesmo toque (o download não gasta o
+     toque, o menu sim: por isso o menu é chamado primeiro). */
+  async function compartilhar(kind, files) {
+    setBusy(kind);
+    const salvaPlanilha = !xlsxNoMenu;
+    const avisoPlanilha = () => push(kind === "wa"
+      ? `Planilha Excel salva em Downloads (${built.xlsx.name}). No WhatsApp, toque no clipe › Documento e escolha o arquivo.`
+      : `Planilha Excel salva em Downloads (${built.xlsx.name}). No e-mail, toque no clipe e anexe o arquivo.`, "ok");
     try {
-      await navigator.share({ files: shareFiles, title: textoPadrao.subject, text: textoPadrao.body });
+      const menu = navigator.share({ files, title: textoPadrao.subject, text: textoPadrao.body });
+      if (salvaPlanilha) downloadBlob(built.xlsx, built.xlsx.name);
+      await menu;
+      if (salvaPlanilha) avisoPlanilha();
     } catch (e) {
-      if (e?.name === "AbortError") return;
+      if (e?.name === "AbortError") { if (salvaPlanilha) avisoPlanilha(); return; }
       push(e?.name === "NotAllowedError"
         ? "O navegador recusou os arquivos. Use “Baixar arquivos” e anexe na mão."
         : `Não consegui compartilhar: ${e?.message || e}`, "err");
-    } finally { setBusy(null); }
-  }
-
-  /* WhatsApp do celular: com texto + vários arquivos ele costuma ficar só com o texto. Um arquivo só
-     (o PDF, que já traz capa com resumo, totais e índice) mais o texto é o que ele aceita. */
-  async function shareWhatsApp() {
-    setBusy("wa-app");
-    try {
-      await navigator.share({ files: [built.pdf], title: textoPadrao.subject, text: textoPadrao.body });
-    } catch (e) {
-      if (e?.name === "AbortError") return;
-      push(`Não consegui compartilhar: ${e?.message || e}`, "err");
     } finally { setBusy(null); }
   }
 
@@ -644,12 +646,21 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
       )}
 
       {canShare ? (
-        <div style={{ marginBottom: 14 }}>
+        <div className="share-group">
           {podeCompartilhar || !pronto ? (
-            <button className="btn primary block" onClick={shareBoth} disabled={!podeCompartilhar || busy !== null}>
-              <Icon name="share" size={18} />{" "}
-              {!pronto ? "Preparando arquivos…" : busy === "both" ? "Abrindo…" : "Compartilhar (WhatsApp, e-mail…)"}
-            </button>
+            <>
+              <button className="btn primary block" onClick={() => compartilhar("mail", emailFiles)}
+                      disabled={!podeCompartilhar || busy !== null}>
+                <Icon name="mail" size={18} />{" "}
+                {!pronto ? "Preparando arquivos…" : busy === "mail" ? "Abrindo…" : "Compartilhar por e-mail…"}
+              </button>
+              <button className="btn whats block" onClick={() => compartilhar("wa", waFiles)}
+                      disabled={!podeCompartilhar || busy !== null}>
+                <Icon name="chat" size={22} />
+                <span>{!pronto ? "Preparando arquivos…" : busy === "wa" ? "Abrindo…"
+                  : "Compartilhar por WhatsApp: PDF, E‑mail e Planilha"}</span>
+              </button>
+            </>
           ) : (
             <div className="banner info">
               <Icon name="warn" size={18} />
@@ -657,16 +668,12 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
             </div>
           )}
           {podeCompartilhar && (
-            <button className="btn sm block" style={{ marginTop: 8 }} onClick={shareWhatsApp} disabled={busy !== null}>
-              {busy === "wa-app" ? "Abrindo…" : "WhatsApp: PDF + texto"}
-            </button>
-          )}
-          {podeCompartilhar && (
-            <p className="hint" style={{ marginTop: 8 }}>
-              O botão de cima abre o menu do aparelho com a planilha, o PDF e o texto da viagem (e-mail,
-              Drive etc.). Se o WhatsApp ficar só com o texto, use “WhatsApp: PDF + texto”: manda o PDF
-              (capa com resumo, totais e índice) e o texto na mesma mensagem.
-              {soSimples && " Neste navegador a planilha segue em CSV (o Excel abre); a .xlsx completa fica em “Baixar arquivos”."}
+            <p className="hint">
+              Os dois botões abrem o menu do aparelho com o PDF e o texto da prestação de contas (o mesmo
+              do e-mail); escolha o Gmail, o Outlook ou o WhatsApp e o contato.
+              {xlsxNoMenu
+                ? " A planilha Excel vai junto."
+                : " Este navegador não deixa a planilha Excel passar pelo menu, então ela é salva em Downloads no mesmo toque, com toda a formatação: anexe-a pelo clipe."}
             </p>
           )}
         </div>
