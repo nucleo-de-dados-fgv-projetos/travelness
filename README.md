@@ -98,23 +98,28 @@ continua com todos os campos lidos. O CSV e o HTML do compartilhamento saem do m
 
 ## Compartilhar e enviar
 
-Exportar tem dois botões que abrem o menu do aparelho com o PDF e o texto da viagem (o mesmo do
-e-mail): **Enviar por e-mail** (Gmail, Outlook…) e **Compartilhar por WhatsApp**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o menu enquanto o
-toque ainda é recente.
+Exportar tem dois botões que abrem o menu do aparelho: **Enviar por e-mail** (Gmail, Outlook…) e
+**Compartilhar por WhatsApp**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o
+menu enquanto o toque ainda é recente. Nada é baixado automaticamente.
 
 **Planilha.** O Chrome, o Edge e o Samsung Internet recusam qualquer arquivo de planilha (.xlsx, .xls,
 .ods) no menu de compartilhar ("Permission denied"); só deixam passar PDF, imagem, áudio, vídeo e texto
-(CSV, TXT, HTML). Por isso **o PDF leva a planilha Excel dentro** (anexo do próprio PDF): no Adobe Acrobat
-Reader do computador o painel "Anexos" abre sozinho e há um clipe clicável na capa. No celular e no
-navegador o anexo do PDF não aparece.
+(CSV, TXT, HTML). Por isso a planilha vai **formatada em HTML** (cores, logo, mesclas e valores; abre no
+navegador do celular e no Excel do computador por "Abrir com → Excel"), e **o PDF leva a planilha Excel
+dentro** (anexo do próprio PDF: no Adobe Acrobat Reader do computador o painel "Anexos" abre sozinho e
+há um clipe clicável na capa; no celular e no navegador esse anexo não aparece). A `.xlsx` formatada
+fica em *Baixar arquivos*.
 
-- **Enviar por e-mail** leva o PDF (com o Excel dentro) e o texto da prestação de contas no corpo.
-- **Compartilhar por WhatsApp** leva o PDF (com o Excel dentro) e a planilha **formatada em HTML**
-  (cores, logo, mesclas e valores; abre em qualquer aparelho e no Excel por "Abrir com → Excel"). Com
-  vários arquivos o WhatsApp descarta o texto, então o texto é copiado para colar na conversa.
-- Nada é baixado automaticamente; a `.xlsx` formatada também fica em *Baixar arquivos*.
+- **Enviar por e-mail** leva o PDF e a planilha HTML como anexos, com o assunto e o texto da prestação
+  de contas no corpo (o Gmail e o Outlook aceitam vários anexos de uma vez).
+- **Compartilhar por WhatsApp** envia em **3 etapas**, um item por vez: o texto, o PDF e a planilha
+  HTML. O WhatsApp do celular descarta os arquivos quando recebe dois ou mais documentos juntos (fica só
+  o texto, ou "mensagem vazia"), e ignora o texto quando recebe um documento; um item por vez ele
+  aceita. O primeiro toque já abre o menu com o texto; depois, cada etapa tem o seu botão. Em todas,
+  escolha a mesma conversa (a partir da segunda, ela aparece no topo do menu).
 
-No Safari e nos navegadores do iPhone a `.xlsx` vai também como anexo nos dois botões.
+No Safari e nos navegadores do iPhone a planilha vai como `.xlsx` de verdade, no lugar do HTML. Se o
+aparelho recusar o HTML, vai um CSV no layout da planilha.
 
 **Sem menu de compartilhar** (alguns computadores): o botão do WhatsApp baixa os arquivos e abre a
 conversa com o texto; arraste os arquivos para ela.

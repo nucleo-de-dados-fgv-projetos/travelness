@@ -580,33 +580,64 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
 
   const pronto = !!(built.xlsx && built.pdf);
   /* O Chrome (Android e computador), o Edge e o Samsung Internet recusam .xlsx no menu de
-     compartilhar. Nesses navegadores a planilha vai como CSV com a mesma estrutura da aba
-     "RELATÓRIO DESPESAS" (linhas e colunas A–H, cp1252, ";" e vírgula decimal), não como lista
-     simples. A .xlsx formatada continua em "Baixar arquivos". Safari/iPhone levam a .xlsx. */
+     compartilhar. Nesses navegadores a planilha vai formatada em HTML (cores, mesclas, valores),
+     que abre no navegador do celular e no Excel do computador ("Abrir com → Excel"). Se o aparelho
+     recusar o .html, vai o CSV no layout da planilha. Safari/iPhone levam a .xlsx de verdade.
+     O PDF já leva a planilha Excel dentro (ver backend.local.js e pdf.js). */
   const soSimples = compartilhaSoTiposSimples();
   const xlsxNoMenu = pronto && !soSimples && canShareFiles([built.xlsx]);
   const csv = useMemo(() => (built.xlsx
     ? new File([buildCsvLayout(profile, trip, receipts)], built.xlsx.name.replace(/\.xlsx$/i, ".csv"),
         { type: "text/csv" })
     : null), [built.xlsx, profile, trip, receipts]);
-  /* WhatsApp: no lugar do .xlsx vai a planilha formatada em HTML (cores, mesclas, valores), que o
-     Excel abre por "Abrir com → Excel". Se o aparelho recusar o .html, vai o CSV. */
   const html = useMemo(() => (built.xlsx
     ? new File([buildHtmlLayout(profile, trip, receipts)], built.xlsx.name.replace(/\.xlsx$/i, ".html"),
         { type: "text/html" })
     : null), [built.xlsx, profile, trip, receipts]);
-  /* O PDF já leva a planilha Excel dentro (ver backend.local.js e pdf.js).
-     E-mail: o PDF, com o texto no corpo. WhatsApp: o PDF e a planilha formatada em HTML (que se vê
-     sem programa nenhum), com o texto copiado para colar. Onde o menu aceita .xlsx (iPhone), o
-     .xlsx de verdade vai junto nos dois. Se o aparelho recusar o .html, vai o CSV no lugar. */
-  const emailFiles = !pronto ? null : xlsxNoMenu ? [built.pdf, built.xlsx] : [built.pdf];
-  const waFiles = !pronto ? null
-    : xlsxNoMenu ? [built.pdf, built.xlsx]
-    : canShareFiles([built.pdf, html]) ? [built.pdf, html] : [built.pdf, csv];
+  const planilha = !pronto ? null : xlsxNoMenu ? built.xlsx : canShareFiles([html]) ? html : csv;
+  const tipoPlanilha = planilha === built.xlsx ? "xlsx" : planilha === html ? "html" : "csv";
+  /* E-mail (Gmail, Outlook): aceita vários anexos de uma vez, com assunto e corpo. */
+  const emailFiles = !pronto ? null : [built.pdf, planilha];
   const podeCompartilhar = canShare && pronto && canShareFiles(emailFiles);
   const textoPadrao = useMemo(() => buildMessage({
     template: loadTemplate(), profile, trip, receipts, products: { xlsx: true, pdf: true }, catLabels: CAT_LABEL,
   }), [profile, trip, receipts]);
+
+  /* WhatsApp do celular: quando recebe dois ou mais documentos de uma vez pelo menu de
+     compartilhar, ele descarta os arquivos (fica só o texto, ou "mensagem vazia" se não houver
+     texto); e, com um documento, ignora o texto. Um item por vez ele aceita. Por isso o envio é
+     feito em etapas, cada uma com um item só: o texto, o PDF e a planilha. Cada etapa precisa de
+     um toque próprio, porque o menu do aparelho só abre logo depois de um toque. */
+  const [wa, setWa] = useState(null);                 // null = etapas fechadas; { feitos: [ids] }
+  const etapasWa = !pronto ? [] : [
+    { id: "texto", titulo: "Texto da prestação de contas", detalhe: "o mesmo resumo que vai no e-mail",
+      dados: { text: textoPadrao.body } },
+    { id: "pdf", titulo: "PDF das notas", detalhe: "capa, índice e fotos dos cupons, com a planilha Excel dentro",
+      dados: { files: [built.pdf] } },
+    { id: "planilha",
+      titulo: tipoPlanilha === "xlsx" ? "Planilha Excel" : tipoPlanilha === "html" ? "Planilha formatada" : "Planilha (CSV)",
+      detalhe: tipoPlanilha === "xlsx" ? "arquivo .xlsx no modelo FGV"
+        : tipoPlanilha === "html" ? "layout do Excel; abre no navegador ou no Excel do computador"
+        : "no layout da planilha; abre no Excel",
+      dados: { files: [planilha] } },
+  ];
+  const feitosWa = wa?.feitos || [];
+  const atualWa = etapasWa.findIndex((et) => !feitosWa.includes(et.id));
+
+  async function enviarEtapaWa(i) {
+    const et = etapasWa[i];
+    if (!et) return;
+    setBusy("wa" + i);
+    try {
+      await navigator.share(et.dados);               // chamado ainda dentro do toque
+      setWa((w) => ({ feitos: [...new Set([...(w?.feitos || []), et.id])] }));
+    } catch (e) {
+      if (e?.name === "AbortError") return;
+      push(e?.name === "NotAllowedError"
+        ? "O navegador recusou o envio. Use “Baixar arquivos” e anexe na mão."
+        : `Não consegui compartilhar: ${e?.message || e}`, "err");
+    } finally { setBusy(null); }
+  }
 
   async function grab(kind, share) {
     setBusy(kind + (share ? "-s" : ""));
@@ -617,21 +648,12 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
     } catch (e) { push(e.message, "err"); } finally { setBusy(null); }
   }
 
-  /* Abre o menu do aparelho e espera a pessoa escolher o app (Outlook, Gmail, WhatsApp…).
-     E-mail: PDF + planilha como anexos e o texto da viagem no corpo.
-     WhatsApp: com texto e vários arquivos juntos ele tende a descartar os arquivos; por isso vão
-     só os arquivos, e o texto é copiado antes (enquanto a página tem o foco) para colar na conversa. */
-  async function compartilhar(kind, files) {
-    setBusy(kind);
-    let copiou = false;
-    if (kind === "wa" && navigator.clipboard?.writeText) {
-      copiou = true;
-      navigator.clipboard.writeText(textoPadrao.body).catch(() => { copiou = false; });
-    }
-    const dados = kind === "wa" ? { files } : { files, title: textoPadrao.subject, text: textoPadrao.body };
+  /* Abre o menu do aparelho e espera a pessoa escolher o app (Outlook, Gmail…): o PDF e a planilha
+     vão como anexos e o texto da viagem no corpo, com o assunto preenchido. */
+  async function enviarEmail() {
+    setBusy("mail");
     try {
-      await navigator.share(dados);
-      if (copiou) push("Texto da prestação de contas copiado: toque e segure na conversa e cole.", "ok");
+      await navigator.share({ files: emailFiles, title: textoPadrao.subject, text: textoPadrao.body });
     } catch (e) {
       if (e?.name === "AbortError") return;
       push(e?.name === "NotAllowedError"
@@ -674,17 +696,45 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
         <div className="share-group">
           {podeCompartilhar || !pronto ? (
             <>
-              <button className="btn primary block" onClick={() => compartilhar("mail", emailFiles)}
+              <button className="btn primary block" onClick={enviarEmail}
                       disabled={!podeCompartilhar || busy !== null}>
                 <Icon name="mail" size={18} />{" "}
                 {!pronto ? "Preparando arquivos…" : busy === "mail" ? "Abrindo…" : "Enviar por e-mail"}
               </button>
-              <button className="btn whats block" onClick={() => compartilhar("wa", waFiles)}
-                      disabled={!podeCompartilhar || busy !== null}>
-                <Icon name="chat" size={22} />
-                <span>{!pronto ? "Preparando arquivos…" : busy === "wa" ? "Abrindo…"
-                  : "Compartilhar por WhatsApp"}</span>
-              </button>
+              {!wa ? (
+                <button className="btn whats block" onClick={() => { setWa({ feitos: [] }); enviarEtapaWa(0); }}
+                        disabled={!podeCompartilhar || busy !== null}>
+                  <Icon name="chat" size={22} />
+                  <span>{!pronto ? "Preparando arquivos…" : "Compartilhar por WhatsApp"}</span>
+                </button>
+              ) : (
+                <div className="wa-steps" role="group" aria-label="Compartilhar por WhatsApp">
+                  <div className="wa-steps-head">
+                    <Icon name="chat" size={20} />
+                    <span>WhatsApp: envio em {etapasWa.length} etapas</span>
+                    <button onClick={() => setWa(null)} aria-label="Fechar" disabled={busy !== null}>
+                      <Icon name="close" size={18} />
+                    </button>
+                  </div>
+                  <p>
+                    {atualWa === -1
+                      ? "Pronto! Confira na conversa se chegaram o texto, o PDF e a planilha."
+                      : "O WhatsApp aceita um item por vez. Toque em cada etapa e escolha a mesma conversa (depois da primeira vez, ela aparece no topo do menu)."}
+                  </p>
+                  {etapasWa.map((et, i) => {
+                    const feito = feitosWa.includes(et.id);
+                    const atual = i === atualWa;
+                    return (
+                      <button key={et.id} className={`wa-step${feito ? " feito" : ""}${atual ? " atual" : ""}`}
+                              onClick={() => enviarEtapaWa(i)} disabled={busy !== null}>
+                        <span className="num">{feito ? <Icon name="check" size={16} /> : i + 1}</span>
+                        <span className="txt"><b>{et.titulo}</b><small>{et.detalhe}</small></span>
+                        <span className="acao">{busy === "wa" + i ? "Abrindo…" : feito ? "Feito" : atual ? "Enviar" : ""}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </>
           ) : (
             <div className="banner info">
@@ -692,13 +742,13 @@ function ExportSheet({ trip, receipts, profile, features, onClose, push }) {
               <span>Este aparelho não aceita compartilhar esses arquivos. Use “Baixar arquivos” abaixo.</span>
             </div>
           )}
-          {podeCompartilhar && (
+          {podeCompartilhar && !wa && (
             <p className="hint">
-              Escolha o app no menu do aparelho. O PDF leva a planilha Excel dentro (no Adobe Acrobat
-              Reader do computador, clique no clipe da capa). No e-mail vão o PDF e o texto da prestação
-              de contas no corpo; no WhatsApp vão o PDF e a planilha formatada, e o texto é copiado para
-              você colar na conversa.
-              {xlsxNoMenu ? " Neste aparelho a planilha .xlsx também vai como anexo." : ""}
+              Escolha o app no menu do aparelho. No e-mail vão o PDF e a planilha{" "}
+              {tipoPlanilha === "xlsx" ? "Excel (.xlsx)" : tipoPlanilha === "html" ? "formatada (HTML)" : "em CSV"}{" "}
+              como anexos, com o texto da prestação de contas no corpo. No WhatsApp, que aceita um item
+              por vez, o envio é feito em {etapasWa.length} etapas: texto, PDF e planilha. O PDF leva a
+              planilha Excel dentro (no Adobe Acrobat Reader do computador, clique no clipe da capa).
             </p>
           )}
         </div>

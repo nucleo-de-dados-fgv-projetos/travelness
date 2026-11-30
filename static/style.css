@@ -110,6 +110,30 @@ a { color: var(--accent); }
   box-shadow: 0 2px 0 rgba(0,0,0,.18); }
 .share-group { display: grid; gap: 10px; margin-bottom: 14px; }
 .share-group .hint { margin: 0; }
+/* WhatsApp em etapas: um item por vez (texto, PDF, planilha) */
+.wa-steps { display: grid; gap: 8px; padding: 12px; border-radius: var(--radius);
+  border: 1.5px solid color-mix(in srgb, #1a9e55 45%, var(--line)); background: var(--surface); }
+.wa-steps-head { display: flex; align-items: center; gap: 8px; color: #1a9e55; font-weight: 700; font-size: 16px; }
+.wa-steps-head span { flex: 1; }
+.wa-steps-head button { background: none; border: none; color: var(--muted); padding: 6px; margin: -6px; cursor: pointer; display: grid; }
+.wa-steps p { margin: 0 0 2px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.wa-step { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 8px 12px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer; transition: transform .06s ease; }
+.wa-step:active { transform: scale(.99); }
+.wa-step[disabled] { opacity: .6; pointer-events: none; }
+.wa-step .num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; font-size: 14px; background: var(--surface); border: 1.5px solid var(--line); color: var(--ink-2); }
+.wa-step .txt { flex: 1; display: grid; gap: 2px; line-height: 1.25; min-width: 0; }
+.wa-step .txt b { font-size: 15px; }
+.wa-step .txt small { font-size: 12px; color: var(--muted); }
+.wa-step .acao { flex: none; font-size: 13px; font-weight: 700; }
+.wa-step.feito .num { background: var(--ok); border-color: var(--ok); color: #fff; }
+.wa-step.feito .acao { color: var(--ok); }
+.wa-step.atual { background: #1a9e55; border-color: #1a9e55; color: #fff; box-shadow: 0 2px 0 rgba(0,0,0,.18); }
+.wa-step.atual .num { background: #fff; border-color: #fff; color: #1a9e55; }
+.wa-step.atual .txt small { color: rgba(255,255,255,.88); }
+.wa-step.atual .acao { color: #fff; }
 .btn-row { display: flex; gap: 10px; }
 .btn-row > * { flex: 1; }
 
