@@ -139,6 +139,11 @@ no Google Cloud com conta de faturamento), e os termos do Google limitam guardar
 
 ## Compartilhar e enviar
 
+**Baixar arquivos.** "Planilha (Excel)" e "PDF das notas" montam os arquivos na hora, com os dados
+atuais, e o nome de cada download leva a data e a hora ("… (gerado 30-11 21h12).pdf"). No celular, baixar
+de novo com o mesmo nome criava "arquivo (1).pdf", "arquivo (2).pdf"…, e era fácil abrir uma versão antiga
+na pasta Downloads. Os arquivos que vão pelo menu de compartilhar seguem com o nome sem horário.
+
 Exportar tem dois botões que abrem o menu do aparelho: **Enviar por e-mail** (Gmail, Outlook…) e
 **Compartilhar por WhatsApp**. Os arquivos são montados ao abrir a tela, porque o navegador só abre o
 menu enquanto o toque ainda é recente. Nada é baixado automaticamente.

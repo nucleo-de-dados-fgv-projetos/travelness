@@ -52,6 +52,16 @@ function parseMoneyInput(s) {
 const api = (path, opts) => backend.api(path, opts);
 
 /** Entrega o arquivo: menu de compartilhar no celular, download no resto. */
+/** Nome do arquivo baixado com a data e a hora. No celular, baixar de novo com o mesmo nome cria
+    "arquivo (1).pdf", "arquivo (2).pdf"… e era fácil abrir na pasta Downloads uma versão antiga
+    (sem os mapas, por exemplo) achando que era a nova. */
+function nomeComHora(filename) {
+  const d = new Date();
+  const p2 = (n) => String(n).padStart(2, "0");
+  const carimbo = `${p2(d.getDate())}-${p2(d.getMonth() + 1)} ${p2(d.getHours())}h${p2(d.getMinutes())}`;
+  return filename.replace(/(\.[a-z0-9]+)$/i, ` (gerado ${carimbo})$1`);
+}
+
 async function deliver({ blob, filename, type }, { share = false } = {}) {
   if (share && navigator.canShare) {
     const file = new File([blob], filename, { type: type || blob.type });
@@ -839,8 +849,9 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
     try {
       await prepararMapas();
       const out = await backend.buildExport(trip.id, kind);
-      const how = await deliver(out, { share });
-      if (how === "downloaded") push(`${out.filename} baixado.`, "ok");
+      const nome = nomeComHora(out.filename);
+      const how = await deliver({ ...out, filename: nome }, { share });
+      if (how === "downloaded") push(`Baixado: “${nome}”. Na pasta Downloads, abra este (o de horário mais recente).`, "ok");
     } catch (e) { push(e.message, "err"); } finally { setBusy(null); }
   }
 
@@ -870,7 +881,7 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
           const o = await backend.buildExport(trip.id, k);
           return new File([o.blob], o.filename, { type: o.type || o.blob.type });
         })();
-        downloadBlob(f, f.name);
+        downloadBlob(f, nomeComHora(f.name));
         await new Promise((r) => setTimeout(r, 400));
       }
       const url = `https://wa.me/?text=${encodeURIComponent(textoPadrao.body.slice(0, 1800))}`;
@@ -996,7 +1007,8 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
         </div>
         <p className="hint" style={{ marginTop: 10 }}>
           Planilha no formato de prestação de contas, com uma aba extra de dados.
-          PDF com capa, índice e uma página por comprovante.
+          PDF com capa, índice, uma página por comprovante e o mapa da rota depois de cada nota de
+          combustível. Cada arquivo baixado leva a data e a hora no nome: abra sempre o mais recente.
         </p>
       </div>
 
