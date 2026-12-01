@@ -156,8 +156,11 @@ dentro** (anexo do próprio PDF: no Adobe Acrobat Reader do computador o painel 
 há um clipe clicável na capa; no celular e no navegador esse anexo não aparece). A `.xlsx` formatada
 fica em *Baixar arquivos*.
 
-- **Enviar por e-mail** leva o PDF e a planilha HTML como anexos, com o assunto e o texto da prestação
-  de contas no corpo (o Gmail e o Outlook aceitam vários anexos de uma vez).
+- **Enviar por e-mail** leva o PDF, a planilha HTML e um **print de como abrir a planilha Excel que está
+  dentro do PDF** (`como-abrir-a-planilha.png`: a caixa do anexo na capa, com o clipe circulado e "clique
+  duas vezes"; o app escreve nele o nome da planilha da viagem), com o assunto e o texto no corpo (o Gmail
+  e o Outlook aceitam vários anexos de uma vez). O texto avisa que a planilha Excel está dentro do PDF e
+  como abrir; o print vai como anexo porque o corpo do e-mail que sai pelo menu do aparelho é só texto.
 - **Compartilhar por WhatsApp** envia em **3 etapas**, um item por vez: o texto, o PDF e a planilha
   HTML. O WhatsApp do celular descarta os arquivos quando recebe dois ou mais documentos juntos (fica só
   o texto, ou "mensagem vazia"), e ignora o texto quando recebe um documento; um item por vez ele

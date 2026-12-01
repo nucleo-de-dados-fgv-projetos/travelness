@@ -8,6 +8,7 @@ import { LOGO, LOGO_ALT } from "./logo.js";
 import { buildCsvLayout, buildHtmlLayout } from "./xlsx.js";
 import { buildMessage, loadTemplate, canShareFiles, compartilhaSoTiposSimples, downloadBlob } from "./mailkit.js";
 import { gerarMapaRota, reduzImagem, linkGoogleMaps, enderecoDoPosto, fmtKm, fmtDuracao, letra } from "./rota.js";
+import { imagemComoAbrir, NOME_IMAGEM } from "./como-abrir.js";
 
 /* ------------------------------------------------------------------ util */
 const CATS = [
@@ -801,12 +802,50 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
     : null), [built.xlsx, profile, trip, receipts]);
   const planilha = !pronto ? null : xlsxNoMenu ? built.xlsx : canShareFiles([html]) ? html : csv;
   const tipoPlanilha = planilha === built.xlsx ? "xlsx" : planilha === html ? "html" : "csv";
+  /* Print de como abrir a planilha Excel que está dentro do PDF, com o nome da planilha desta
+     viagem. Vai anexado ao e-mail (o corpo do e-mail pelo menu do aparelho é só texto). */
+  const [imgComoAbrir, setImgComoAbrir] = useState(undefined);      // undefined = preparando; null = sem
+  useEffect(() => {
+    if (!built.xlsx) return;
+    imagemComoAbrir(built.xlsx.name).then(setImgComoAbrir).catch(() => setImgComoAbrir(null));
+  }, [built.xlsx]);
+  const comImagem = !!imgComoAbrir && canShareFiles([imgComoAbrir]);
+
   /* E-mail (Gmail, Outlook): aceita vários anexos de uma vez, com assunto e corpo. */
-  const emailFiles = !pronto ? null : [built.pdf, planilha];
-  const podeCompartilhar = canShare && pronto && canShareFiles(emailFiles);
+  const emailFiles = !pronto || imgComoAbrir === undefined ? null
+    : [built.pdf, planilha, ...(comImagem ? [imgComoAbrir] : [])];
+  const podeCompartilhar = canShare && pronto && canShareFiles(emailFiles || [built.pdf]);
   const textoPadrao = useMemo(() => buildMessage({
     template: loadTemplate(), profile, trip, receipts, products: { xlsx: true, pdf: true }, catLabels: CAT_LABEL,
   }), [profile, trip, receipts]);
+
+  /* O texto diz que a planilha Excel está dentro do PDF e como abrir: no e-mail, apontando para o
+     print anexado; no WhatsApp, só a instrução. A linha "Anexos:" lista o que vai de fato. */
+  function comAnexos(body, linhaAnexos, paragrafo) {
+    const ls = body.split("\n");
+    const i = ls.findIndex((l) => /^anexos:/i.test(l.trim()));
+    if (i >= 0) { if (linhaAnexos) ls[i] = linhaAnexos; ls.splice(i + 1, 0, "", paragrafo); }
+    else ls.push("", paragrafo);
+    return ls.join("\n").replace(/\n{3,}/g, "\n\n");
+  }
+  const planilhaAnexa = tipoPlanilha === "xlsx" ? "planilha Excel (.xlsx)"
+    : tipoPlanilha === "html" ? "planilha formatada (.html, abre no navegador ou no Excel)" : "planilha em CSV";
+  const textoEmail = {
+    subject: textoPadrao.subject,
+    body: comAnexos(textoPadrao.body,
+      `Anexos: PDF com os comprovantes (com a planilha Excel dentro dele), ${planilhaAnexa}`
+        + (comImagem ? " e uma imagem de como abrir a planilha." : "."),
+      "A planilha Excel está dentro do PDF, como anexo do próprio arquivo. Para abrir: no computador, abra o PDF "
+        + "no Adobe Acrobat Reader e clique duas vezes no clipe que aparece no fim da capa"
+        + (comImagem ? ` (veja a imagem anexada, “${NOME_IMAGEM}”).` : ".")
+        + " No celular e no navegador esse anexo não aparece."),
+  };
+  const textoWhats = {
+    subject: textoPadrao.subject,
+    body: comAnexos(textoPadrao.body, "",
+      "A planilha Excel está dentro do PDF: no computador, abra o PDF no Adobe Acrobat Reader e clique duas vezes "
+        + "no clipe que aparece no fim da capa. No celular esse anexo não aparece; a planilha também vai à parte."),
+  };
 
   /* WhatsApp do celular: quando recebe dois ou mais documentos de uma vez pelo menu de
      compartilhar, ele descarta os arquivos (fica só o texto, ou "mensagem vazia" se não houver
@@ -816,7 +855,7 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
   const [wa, setWa] = useState(null);                 // null = etapas fechadas; { feitos: [ids] }
   const etapasWa = !pronto ? [] : [
     { id: "texto", titulo: "Texto da prestação de contas", detalhe: "o mesmo resumo que vai no e-mail",
-      dados: { text: textoPadrao.body } },
+      dados: { text: textoWhats.body } },
     { id: "pdf", titulo: "PDF das notas", detalhe: "capa, índice e fotos dos cupons, com a planilha Excel dentro",
       dados: { files: [built.pdf] } },
     { id: "planilha",
@@ -860,7 +899,7 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
   async function enviarEmail() {
     setBusy("mail");
     try {
-      await navigator.share({ files: emailFiles, title: textoPadrao.subject, text: textoPadrao.body });
+      await navigator.share({ files: emailFiles, title: textoEmail.subject, text: textoEmail.body });
     } catch (e) {
       if (e?.name === "AbortError") return;
       push(e?.name === "NotAllowedError"
@@ -884,7 +923,7 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
         downloadBlob(f, nomeComHora(f.name));
         await new Promise((r) => setTimeout(r, 400));
       }
-      const url = `https://wa.me/?text=${encodeURIComponent(textoPadrao.body.slice(0, 1800))}`;
+      const url = `https://wa.me/?text=${encodeURIComponent(textoWhats.body.slice(0, 1800))}`;
       if (aba) aba.location.href = url; else window.open(url, "_blank");
       push("Arquivos baixados. Arraste-os para a conversa do WhatsApp.", "ok");
     } catch (e) { aba?.close(); push(e.message, "err"); } finally { setBusy(null); }
@@ -934,7 +973,7 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
           {podeCompartilhar || !pronto ? (
             <>
               <button className="btn primary block" onClick={enviarEmail}
-                      disabled={!podeCompartilhar || busy !== null}>
+                      disabled={!podeCompartilhar || !emailFiles || busy !== null}>
                 <Icon name="mail" size={18} />{" "}
                 {!pronto ? (etapaMapas || "Preparando arquivos…") : busy === "mail" ? "Abrindo…" : "Enviar por e-mail"}
               </button>
@@ -981,9 +1020,10 @@ function ExportSheet({ trip, receipts: recebidos, profile, features, onClose, pu
           )}
           {podeCompartilhar && !wa && (
             <p className="hint">
-              Escolha o app no menu do aparelho. No e-mail vão o PDF e a planilha{" "}
+              Escolha o app no menu do aparelho. No e-mail vão o PDF, a planilha{" "}
               {tipoPlanilha === "xlsx" ? "Excel (.xlsx)" : tipoPlanilha === "html" ? "formatada (HTML)" : "em CSV"}{" "}
-              como anexos, com o texto da prestação de contas no corpo. No WhatsApp, que aceita um item
+              e um print de como abrir a planilha Excel que está dentro do PDF, com o texto da prestação de
+              contas no corpo. No WhatsApp, que aceita um item
               por vez, o envio é feito em {etapasWa.length} etapas: texto, PDF e planilha. O PDF leva a
               planilha Excel dentro (no Adobe Acrobat Reader do computador, clique no clipe da capa).
             </p>
